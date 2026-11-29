@@ -221,6 +221,7 @@ impl Environment<'_> {
 		let result = func(self);
 		self.callstack.pop();
 
+		#[cfg(debug_assertions)]
 		debug_assert_eq!(len, self.callstack.len(), "someone modified the callstack!");
 
 		result
