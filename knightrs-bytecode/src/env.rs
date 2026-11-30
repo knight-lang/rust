@@ -71,6 +71,10 @@ impl<'gc> Environment<'gc> {
 			);
 		}
 
+		// Flush stdout, as Knight 3.1 requires
+		std::io::Write::flush(&mut self.output())
+			.map_err(|err| crate::Error::IoError { func: "QUIT", err })?;
+
 		#[cfg(feature = "embedded")]
 		if self.opts.embedded.dont_exit_when_quitting {
 			return Err(crate::Error::Exit(status));
