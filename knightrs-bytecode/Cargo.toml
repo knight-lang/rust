@@ -16,23 +16,72 @@ likely_stable = "0.1.2"
 clap = { version = "4.5.39", features = ["derive", "cargo"], optional = true }
 
 [features]
-default = ["extensions", "compliance", "debugger", "embedded", "clap"] # the defaults just when testing
+default = ["extensions", "compliance", "stacktrace", "clap"]
 unstable-doc-cfg = ["extensions", "compliance", "debugger", "embedded"]
 
-# Normal options
-debugger   = ["stacktrace", "check-variables", "check-parens"]
-extensions = [] # Support for extensions; Without this, extensions can't be used.
-compliance = ["check-variables", "check-parens"] # Support for compliance checking; Without it, compliance checking cant be used.
-embedded   = [] # Support for "embedding Knight," where all operations (such as i/o) can be controlled.
+## Include extensions which aren't a part of vanilla Knight.
+#
+# This feature controls whether extensions are even compiled in---without this feature, absolutely no
+# extensions are even usable. However, enabling this feature does not enable extensions on its own:
+# Instead, the `Options` struct handles this (and the `--extensions` CLI flag).
+extensions = []
 
-# Subsections of enabled-by-default options
-stacktrace      = [] # Print out stacktraces
+## Enables checks for less-frequently encountered undefined behaviour.
+#
+# The Knight interpreter already checks for some more common forms of undefined behaviour, such as
+# division/remainder by zero, using `[` on an empty list, converting a Block to a string, etc.
+#
+# However, some forms of undefined behaviour can either be much more expensive to check (e.g.
+# ensuring that strings and lists aren't longer than `i32::MAX` elements), or are a bit restrictive
+# (forbidding negative numbers to be used with `%`, or Blocks to be used with `?`). This feature is
+# used to compile in checks for these forms.
+#
+# Like `extensions`, just enabling this feature does _not_ enable all compliance checks by default, and
+# instead those are controlled by the `Options` struct (and the `--compliance` CLI flag)
+compliance = ["check-variables", "check-parens"]
+
+## Adds support for "embedded Knight", where _all_ operations can be controlled safely.
+#
+# Knight supports some "externally visible" operations (writing to stdout, reading from stdin,
+# exiting the program, etc), including extensions (such as the `` ` `` extension). When embedding
+# knight within a larger program (such as when compiling to wasm, or running as part of a Discord
+# bot), being able to control all facets of a Knight program's execution is useful.
+#
+# Enabling this feature exposes these internals so they can be overwritten.
+embedded = []
+
+## Print out stacktraces on failure.
+#
+# This is normally enabled by default because stacktraces are incredibly useful. However, when
+# optimizing for speed, disabling this can be a speedup.
+stacktrace = []
+
+## Compiles in the ability to check for unassigned variables.
+#
+# Valid Knight programs are not allowed to reference unassigned variables, so as a convenience when
+# this feature is enabled (as it is by default), this implementation raises an exception whenever
+# unassigned variables are referenced (and option in the `Option` struct is enabled). However, as a
+# slight speed boost, this check can be compiled out as no valid Knight programs will ever run into
+# this.
 check-variables = [] # Compile in checks to see if variables are null or not.
-check-parens    = [] # Compile in checks for parens
 
-# Add support for older the Knight version
+## Compiles in the ability to check for matching parenthesis.
+#
+# Valid Knight programs, when using parens, must use them to surround exactly one expression, such
+# as `OUTPUT (+ (x) (*y 3))`. When this feature is enabled (as it is by default), and the option in
+# the `Option` struct is enabled, all parens are checked to make sure they actually span a single
+# expression.
+#
+# However, this is a convenience: Strictly conforming Knight programs will never have non-matching
+# parens present, so implementations are free to ignore them. As a slight speedup boost, checking
+# for these parens can be compiled out, as no valid Knight programs will ever run into this.
+check-parens = []
+
+# Add support for older the Knight version, Knight 2.0.1
 knight_2_0_1 = []
 
 # TODO options
 custom-types = ["extensions"] # TODO: support custom types
 multithreaded = [] # TODO: add multithreading
+debugger = ["stacktrace", "check-variables", "check-parens"] # Add support for debugging
+
