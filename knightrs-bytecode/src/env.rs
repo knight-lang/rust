@@ -61,7 +61,9 @@ impl<'gc> Environment<'gc> {
 
 	#[cold] // Don't inline the big function, as it always exits the program.
 	pub fn quit(&mut self, status: Integer) -> crate::Result<std::convert::Infallible> {
-		let status = i32::try_from(status.inner()).expect("todo: out of bounds for i32");
+		let status = i32::try_from(status.inner()).map_err(|_| {
+			crate::value::integer::IntegerError::DomainError("QUIT: exit status too large")
+		})?;
 
 		#[cfg(feature = "compliance")]
 		if self.opts.compliance.check_quit_status_codes && !(0..=127).contains(&status) {
