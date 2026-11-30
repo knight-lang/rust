@@ -18,6 +18,8 @@ pub struct Parser<'env, 'src, 'path, 'gc> {
 	source: &'src str, // can't use `KnStr` b/c it has a length limit.
 	compiler: Compiler<'src, 'path, 'gc>,
 	lineno: usize,
+	#[cfg(feature = "compliance")]
+	expr_depth: usize,
 
 	// Start is loop begin, vec is those to jump to loop end
 	loops: Vec<(JumpIndex, Vec<DeferredJump>)>,
@@ -57,6 +59,8 @@ impl<'env, 'src, 'path, 'gc> Parser<'env, 'src, 'path, 'gc> {
 			source,
 			lineno: 1,
 			loops: Vec::new(),
+			#[cfg(feature = "compliance")]
+			expr_depth: 0,
 		})
 	}
 
@@ -202,10 +206,32 @@ impl<'env, 'src, 'path, 'gc> Parser<'env, 'src, 'path, 'gc> {
 
 	/// Parses a single expression and returns it.
 	pub fn parse_expression(&mut self) -> Result<(), ParseError<'path>> {
+		#[cfg(feature = "compliance")]
+		{
+			if self.env.opts().compliance.check_expression_nesting
+				&& self.expr_depth >= crate::parser::MAX_EXPRESSION_NESTING
+			{
+				return Err(self.error(ParseErrorKind::TooManyNestedExpressions));
+			} else {
+				self.expr_depth += 1;
+			}
+		}
+
+		let result = self.parse_expression_without_depth();
+
+		#[cfg(feature = "compliance")]
+		{
+			self.expr_depth -= 1;
+		}
+
+		result
+	}
+
+	fn parse_expression_without_depth(&mut self) -> Result<(), ParseError<'path>> {
 		self.strip_whitespace_and_comments();
 
-		if let Some(x) = crate::value::Integer::parse(self)? {
-			return x.compile(&mut self.compiler, self.env.opts());
+		if let Some(int) = crate::value::Integer::parse(self)? {
+			return int.compile(&mut self.compiler, self.env.opts());
 		}
 		if let Some(x) = crate::value::Boolean::parse(self)? {
 			return x.compile(&mut self.compiler, self.env.opts());

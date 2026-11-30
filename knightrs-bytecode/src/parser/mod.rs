@@ -15,3 +15,6 @@ pub trait Parseable<'src, 'path, 'gc> {
 		parser: &mut Parser<'_, 'src, 'path, 'gc>,
 	) -> Result<Option<Self::Output>, ParseError<'path>>;
 }
+
+#[cfg(feature = "compliance")]
+pub const MAX_EXPRESSION_NESTING: usize = 256;

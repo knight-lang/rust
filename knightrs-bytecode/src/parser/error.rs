@@ -70,6 +70,13 @@ pub enum ParseErrorKind {
 	#[error("there were additional tokens in the source")]
 	TrailingTokens,
 
+	#[cfg(feature = "compliance")]
+	#[error(
+		"too many nested expressions encountered ({} maximum)",
+		crate::parser::MAX_EXPRESSION_NESTING
+	)]
+	TooManyNestedExpressions,
+
 	#[cfg(feature = "check-parens")]
 	#[error("missing matching `)` for paren")]
 	MissingClosingParen,

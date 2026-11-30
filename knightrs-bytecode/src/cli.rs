@@ -114,6 +114,13 @@ struct Cli {
 	#[arg(long, hide_short_help = true)]
 	no_validate_variable_name_len: bool,
 
+	/// Ensures that programs don't have more than 256 nested expressions.
+	#[arg(long, hide_short_help = true, overrides_with = "no_check_expr_nesting_depth")]
+	check_expr_nesting_depth: bool,
+	/// Undoes check_expr_nesting_depth
+	#[arg(long, hide_short_help = true)]
+	no_check_expr_nesting_depth: bool,
+
 	/// Ensure at most 65535 variables are used
 	#[arg(long, hide_short_help = true, overrides_with = "no_validate_variable_count")]
 	validate_variable_count: bool,
@@ -412,6 +419,7 @@ impl Cli {
 			opts.compliance.check_overflow = check_overflow, no_check_overflow;
 			opts.compliance.check_integer_function_bounds = check_int_fn_bounds, no_check_int_fn_bounds;
 			opts.compliance.variable_name_length = validate_variable_name_len, no_validate_variable_name_len;
+			opts.compliance.check_expression_nesting = check_expr_nesting_depth, no_check_expr_nesting_depth;
 			opts.compliance.variable_count = validate_variable_count, no_validate_variable_count;
 			opts.compliance.forbid_trailing_tokens = forbid_trailing_tokens, no_forbid_trailing_tokens;
 			opts.compliance.strict_blocks = strict_blocks, no_strict_blocks;

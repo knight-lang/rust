@@ -50,6 +50,12 @@ pub struct Compliance {
 	/// beyond that can cause panics.
 	pub check_container_length: bool, // make sure containers are within `i32::MAX`
 
+	/// Ensures that that programs don't have more than [`crate::parser::MAX_EXPRESSION_NESTING`]
+	/// nested expressions.
+	///
+	/// Without this, no nesting checking is performed.
+	pub check_expression_nesting: bool,
+
 	/// Ensures that all [`Integer`] are strictly within [`i32`]'s bounds, as per the knight specs.
 	///
 	/// This ensure that _every_ operation that could create an [`Integer`] (including integer
