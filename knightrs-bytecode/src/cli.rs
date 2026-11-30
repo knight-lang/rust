@@ -403,7 +403,14 @@ impl Cli {
 			feature = "debugger", default = self.debugger;
 
 			opts.debugger.stacktrace = stacktrace, no_stacktrace;
+		}
+
+		check_option! {
+			feature = "check-parens", default = self.compliance || self.strict_compliance;
 			opts.check_parens = check_parens, no_check_parens;
+		}
+		check_option! {
+			feature = "check-variables", default = self.compliance || self.strict_compliance;
 			opts.check_variables = check_variables, no_check_variables;
 		}
 
