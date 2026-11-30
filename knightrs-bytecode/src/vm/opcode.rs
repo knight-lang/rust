@@ -12,21 +12,21 @@
 #[rustfmt::skip]
 pub enum Opcode {
 	// Builtins
-	PushConstant = opcode(0, 0, true),
-	Jump         = opcode(1, 0, true),
-	JumpIfTrue   = opcode(2, 1, true),
-	JumpIfFalse  = opcode(3, 1, true),
-	GetVar       = opcode(4, 0, true),
-	SetVar       = opcode(5, 0, true), // no opcode cause top of stack
-	SetVarPop    = opcode(6, 1, true), // same as setvar but it pips
+	PushConstant  = opcode(0, 0, true),
+	Jump          = opcode(1, 0, true),
+	JumpIfTrue    = opcode(2, 1, true),
+	JumpIfFalse   = opcode(3, 1, true),
+	GetVar        = opcode(4, 0, true),
+	SetVar        = opcode(5, 0, true), // no opcode cause top of stack
+	SetVarPop     = opcode(6, 1, true), // same as setvar but it pips
 	#[cfg(feature = "extensions")]
 	AssignDynamic = opcode(7, 0, true), // offset is the type to use
 
 	// Arity 0
 	Prompt = opcode(1, 0, false),
 	Random = opcode(2, 0, false),
-	Dup = opcode(3, 0, false),  // doesnt have an arity cause that pops
-	Dump = opcode(5, 0, false), // special-cased in `function.rs` so it doesn't pop.
+	Dup    = opcode(3, 0, false), // doesnt have an arity cause that pops
+	Dump   = opcode(5, 0, false), // special-cased in `function.rs` so it doesn't pop.
 
 	// Arity 1
 	#[cfg(feature = "stacktrace")]
