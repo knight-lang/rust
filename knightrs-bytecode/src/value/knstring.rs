@@ -332,10 +332,37 @@ impl<'gc> KnString<'gc> {
 	}
 
 	#[cfg(feature = "extensions")]
-	pub fn split(&self, _by: &str, _gc: &'gc Gc) -> crate::Result<GcRoot<'gc, List<'gc>>> {
-		// let list =
-		// Ok(List::new_unvalidated(self.as_str().split(by).map(|substr|collect(), gc))
-		todo!()
+	pub fn split(
+		&self,
+		by: &KnStr,
+		env: &mut Environment<'gc>,
+	) -> crate::Result<GcRoot<'gc, List<'gc>>> {
+		// Pass an empty sequence in and you just get the chars.
+		if by.is_empty() {
+			return self.to_list(env);
+		}
+
+		env.gc().pause(); // TODO: is this required?
+
+		let chars = self
+			.as_str()
+			.split(by.as_str())
+			.map(|str| {
+				// COMPLIANCE: We're guaranteed that substrings of an already valid string are not
+				// going to contain invalid characters, and will not exceed the length limit.
+				let chr_string = Self::new_unvalidated(str.to_string(), env.gc());
+				unsafe { chr_string.assume_used() }.into() // TODO: safety on this unsafe, idk if it's good.
+			})
+			.collect::<Vec<_>>();
+
+		// Unfortunately, there's a pathalogical case of overflow here---if you split by a character,
+		// and you have an `i32::MAX` amount of that characters in a string, then you end up with
+		// `i32::MAX+1`, which can overflow. so we can't use `new_unvalidated`.
+		let result = List::new(chars, env.opts(), env.gc())?;
+
+		env.gc().unpause();
+
+		Ok(result)
 	}
 
 	pub fn head(&self, gc: &'gc Gc) -> crate::Result<GcRoot<'gc, Self>> {

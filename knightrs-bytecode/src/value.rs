@@ -584,9 +584,11 @@ impl<'gc> Value<'gc> {
 		{
 			if env.opts().extensions.builtin_fns.string {
 				if let Some(string) = self.as_knstring() {
-					let _ = string;
-					// Ok(string.split(&rhs.to_kstring(env)?, env).into())
-					todo!()
+					let split = string.split(&rhs.to_knstring(env)?, env)?;
+					unsafe {
+						split.with_inner(|inner| target.write(inner.into()));
+					}
+					return Ok(());
 				}
 			}
 

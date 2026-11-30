@@ -151,6 +151,9 @@ fn parse_block<'src, 'path>(
 
 	#[cfg(feature = "debugger")]
 	parser.compiler().record_block(start, jump_index, name);
+	#[cfg(not(feature = "debugger"))]
+	let _ = name;
+
 	Ok(())
 }
 
