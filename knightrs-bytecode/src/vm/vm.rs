@@ -388,7 +388,6 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 				Opcode::Return => {
 					// There's somewhere to jump to, go there.
 					if let Some(ip) = jumpstack.pop() {
-						likely_stable::likely(true);
 						unsafe { self.jump_to(ip) };
 
 						#[cfg(all(feature = "compliance", not(feature = "stacktrace")))]
@@ -396,6 +395,8 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 							self.callstack_len -= 1;
 						}
 					} else {
+						std::hint::cold_path(); // Unlikely to have nowhere to jump
+
 						// There's nowhere to jump to, return the block of code.
 						debug_assert_eq!(self.stack.len(), 1, "should only have one value at the end");
 
@@ -426,7 +427,6 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 
 					#[cfg(not(feature = "stacktrace"))]
 					if let Some(block) = arg.as_block() {
-						likely_stable::likely(true);
 						jumpstack.push(self.current_index);
 						unsafe { self.jump_to(block.inner().0) };
 
@@ -435,6 +435,8 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 							self.callstack_len += 1;
 						}
 						continue;
+					} else {
+						std::hint::cold_path(); // Unlikely to `CALL` a non-block.
 					}
 
 					let value = arg.kn_call(self)?;

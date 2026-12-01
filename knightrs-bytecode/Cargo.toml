@@ -12,7 +12,6 @@ thiserror = "2.0"
 static_assertions = "1.1"
 indexmap = "2.7"
 rand = "0.8"
-likely_stable = "0.1.2"
 clap = { version = "4.5.39", features = ["derive", "cargo"], optional = true }
 
 [features]
