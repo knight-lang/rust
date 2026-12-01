@@ -12,3 +12,6 @@ pub use vm::*;
 
 #[cfg(feature = "compliance")]
 pub const MAX_VARIABLE_COUNT: usize = 65535;
+
+#[cfg(feature = "compliance")]
+pub const MAX_CALLSTACK_DEPTH: usize = 1024;

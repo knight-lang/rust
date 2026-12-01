@@ -8,6 +8,7 @@ use crate::program::{JumpIndex, Program};
 use crate::value::{Block, KnString, List, ToBoolean, ToInteger, ToKnString, Value};
 use crate::{Environment, Error};
 
+#[derive(Debug)]
 pub struct Vm<'prog, 'src, 'path, 'env, 'gc> {
 	program: &'prog Program<'src, 'path, 'gc>,
 	env: &'env mut Environment<'gc>,
@@ -22,6 +23,9 @@ pub struct Vm<'prog, 'src, 'path, 'env, 'gc> {
 
 	#[cfg(feature = "stacktrace")]
 	callstack: Vec<usize>,
+
+	#[cfg(all(not(feature = "stacktrace"), feature = "compliance"))]
+	callstack_len: usize,
 
 	#[cfg(feature = "stacktrace")]
 	known_blocks: HashMap<usize, VariableName<'src>>,
@@ -46,6 +50,9 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 
 			#[cfg(feature = "stacktrace")]
 			callstack: Vec::new(),
+
+			#[cfg(all(not(feature = "stacktrace"), feature = "compliance"))]
+			callstack_len: 0,
 
 			#[cfg(feature = "stacktrace")]
 			known_blocks: HashMap::default(),
@@ -140,6 +147,11 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 		#[cfg(feature = "stacktrace")]
 		self.callstack.push(self.current_index);
 
+		#[cfg(all(not(feature = "stacktrace"), feature = "compliance"))]
+		{
+			self.callstack_len += 1;
+		}
+
 		// Used for debugging later
 		#[cfg(debug_assertions)]
 		let stack_len = self.stack.len();
@@ -160,6 +172,11 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 		{
 			let result = self.callstack.pop();
 			debug_assert_eq!(result, Some(index));
+		}
+
+		#[cfg(all(not(feature = "stacktrace"), feature = "compliance"))]
+		{
+			self.callstack_len -= 1;
 		}
 
 		#[cfg(debug_assertions)]
@@ -377,6 +394,24 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 
 				Opcode::Call => {
 					let arg = unsafe { arg![0] };
+
+					#[cfg(feature = "compliance")]
+					if self.env.opts().compliance.check_callstack_size {
+						let callstack_len = {
+							#[cfg(feature = "stacktrace")]
+							{
+								self.callstack.len()
+							}
+							#[cfg(not(feature = "stacktrace"))]
+							{
+								self.callstack_len
+							}
+						};
+
+						if callstack_len > crate::vm::MAX_CALLSTACK_DEPTH {
+							return Err(crate::Error::StackOverflow);
+						}
+					}
 
 					#[cfg(not(feature = "stacktrace"))]
 					if let Some(block) = arg.as_block() {

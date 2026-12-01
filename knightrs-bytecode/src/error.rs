@@ -45,6 +45,11 @@ pub enum Error {
 	/// The types to a function were correct, but their values weren't somehow.
 	#[error("domain error: {0}")]
 	DomainError(&'static str),
+
+	/// The types to a function were correct, but their values weren't somehow.
+	#[cfg(feature = "compliance")]
+	#[error("stack overflowed ({} is the maximum size)", crate::vm::MAX_CALLSTACK_DEPTH)]
+	StackOverflow,
 }
 
 pub type Result<T> = std::result::Result<T, Error>;

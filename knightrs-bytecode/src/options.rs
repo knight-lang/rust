@@ -56,6 +56,12 @@ pub struct Compliance {
 	/// Without this, no nesting checking is performed.
 	pub check_expression_nesting: bool,
 
+	/// Ensures that that programs don't have a callstack of larger than
+	/// [`crate::vm::MAX_CALLSTACK_DEPTH`].
+	///
+	/// Without this, no callstack length checking is performed.
+	pub check_callstack_size: bool,
+
 	/// Ensures that all [`Integer`] are strictly within [`i32`]'s bounds, as per the knight specs.
 	///
 	/// This ensure that _every_ operation that could create an [`Integer`] (including integer
