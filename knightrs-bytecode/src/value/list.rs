@@ -153,6 +153,9 @@ impl<'gc> List<'gc> {
 			return Err(Error::ListIsTooLarge);
 		}
 
+		#[cfg(not(feature = "compliance"))]
+		let _ = opts;
+
 		Ok(Self::from_slice_unvalidated(source, gc))
 	}
 
@@ -180,10 +183,14 @@ impl<'gc> List<'gc> {
 		I::IntoIter: ExactSizeIterator + TrustedLen,
 	{
 		let source = source.into_iter();
+
 		#[cfg(feature = "compliance")]
 		if opts.compliance.check_container_length && Self::COMPLIANCE_MAX_LEN < source.len() {
 			return Err(Error::ListIsTooLarge);
 		}
+
+		#[cfg(not(feature = "compliance"))]
+		let _ = opts;
 
 		Ok(Self::new_unvalidated(source, gc))
 	}

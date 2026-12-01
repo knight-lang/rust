@@ -100,6 +100,9 @@ impl KnStr {
 			opts.encoding.validate(source)?;
 		}
 
+		#[cfg(not(feature = "compliance"))]
+		let _ = opts;
+
 		// SAFETY: `KnStr`s are `#[repr(transparent)]` around `str`s
 		Ok(unsafe { &*(source as *const str as *const Self) })
 	}

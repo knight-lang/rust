@@ -65,11 +65,15 @@ impl<'src, 'path, 'gc> Compiler<'src, 'path, 'gc> {
 	pub const ARGV_VARIABLE_INDEX: usize = 0;
 
 	pub fn new(start: SourceLocation<'path>, gc: &'gc Gc) -> Self {
+		#[cfg(not(feature = "stacktrace"))]
+		let _ = start;
+
 		Self {
 			code: vec![],
 			constants: vec![],
 			gc,
 			variables: {
+				#[cfg_attr(not(feature = "extensions"), allow(unused_mut))]
 				let mut variables = IndexSet::new();
 
 				// Always add `_argv` in so that in `vm` we can always `set_variable` and not have UB
@@ -213,6 +217,9 @@ impl<'src, 'path, 'gc> Compiler<'src, 'path, 'gc> {
 		name: VariableName<'src>,
 		opts: &Options,
 	) -> Result<usize, ParseErrorKind> {
+		#[cfg(not(feature = "compliance"))]
+		let _ = opts;
+
 		// TODO: check for name size (also in `set`)
 		match self.variables.get_index_of(&name) {
 			Some(index) => Ok(index),

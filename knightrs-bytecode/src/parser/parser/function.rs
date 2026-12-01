@@ -11,6 +11,9 @@ use super::SourceLocation;
 pub struct Function;
 
 fn simple_opcode_for(func: char, opts: &Options) -> Option<Opcode> {
+	#[cfg(not(feature = "extensions"))]
+	let _ = opts;
+
 	match func {
 		// arity 0
 		'P' => Some(Opcode::Prompt),
@@ -169,6 +172,9 @@ impl Function {
 		} else {
 			return Ok(false);
 		};
+
+		#[cfg(not(feature = "extensions"))]
+		let _ = full_name;
 
 		let start = parser.location();
 

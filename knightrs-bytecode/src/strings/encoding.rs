@@ -41,6 +41,9 @@ impl Display for EncodingError {
 
 impl Encoding {
 	pub const fn is_char_valid(self, chr: char) -> bool {
+		#[cfg(not(feature = "compliance"))]
+		let _ = chr;
+
 		match self {
 			Self::Utf8 => true,
 
@@ -61,6 +64,9 @@ impl Encoding {
 	/// encoding is [`Encoding::Utf8`]).
 	#[cfg_attr(not(feature = "compliance"), inline)] // inline it when it can never fail.
 	pub const fn validate(self, source: &str) -> Result<(), EncodingError> {
+		#[cfg(not(feature = "compliance"))]
+		let _ = source;
+
 		match self {
 			// all `str`s are valid utf8
 			Self::Utf8 => Ok(()),

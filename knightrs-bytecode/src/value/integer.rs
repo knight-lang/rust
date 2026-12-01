@@ -148,6 +148,9 @@ impl Integer {
 			return Err(IntegerError::IntegerOutOfBounds(int));
 		}
 
+		#[cfg(not(feature = "compliance"))]
+		let _ = opts;
+
 		Ok(Self(int))
 	}
 
@@ -162,6 +165,9 @@ impl Integer {
 			return None;
 		}
 
+		#[cfg(not(feature = "compliance"))]
+		let _ = opts;
+
 		Some(Self(int))
 	}
 
@@ -173,6 +179,9 @@ impl Integer {
 			return Self(i32::MAX as IntegerInner);
 		}
 
+		#[cfg(not(feature = "compliance"))]
+		let _ = opts;
+
 		Self(IntegerInner::MAX >> super::TAG_INT_SHIFT)
 	}
 
@@ -183,6 +192,9 @@ impl Integer {
 		if opts.compliance.i32_integer {
 			return Self(i32::MIN as IntegerInner);
 		}
+
+		#[cfg(not(feature = "compliance"))]
+		let _ = opts;
 
 		Self(IntegerInner::MIN >> super::TAG_INT_SHIFT)
 	}
@@ -206,6 +218,8 @@ impl Integer {
 
 		#[cfg(not(feature = "compliance"))]
 		{
+			let _ = opts;
+
 			Ok(Self::new_unvalidated_unchecked(self.0.wrapping_neg()))
 		}
 	}
@@ -231,6 +245,8 @@ impl Integer {
 
 		#[cfg(not(feature = "compliance"))]
 		{
+			let _ = (opts, func);
+
 			Ok(Self::new_unvalidated_unchecked(wrapping(self.0, rhs)))
 		}
 	}

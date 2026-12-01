@@ -846,7 +846,9 @@ fn fix_len(
 		start = start.add(Integer::new_error(len as _, env.opts())?, env.opts())?;
 	}
 
-	let _ = (container, env);
+	#[cfg(not(feature = "extensions"))]
+	let _ = (container, function, env);
+
 	usize::try_from(start.inner()).or(Err(Error::DomainError("negative start position")))
 }
 

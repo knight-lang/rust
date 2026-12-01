@@ -133,6 +133,9 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 			self.env.gc().unpause();
 		}
 
+		#[cfg(not(feature = "extensions"))]
+		let _ = argv;
+
 		self.run_entire_program_without_argv()
 	}
 

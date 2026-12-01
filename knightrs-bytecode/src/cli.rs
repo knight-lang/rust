@@ -373,6 +373,7 @@ struct Cli {
 
 impl Cli {
 	pub fn options(&self) -> clap::error::Result<Options> {
+		#[allow(unused_mut)] // only needed for when no other extensions are enabled
 		let mut opts = Options::default();
 
 		macro_rules! check_option {

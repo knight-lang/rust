@@ -33,6 +33,9 @@ impl<'src> VariableName<'src> {
 			return Err(ParseErrorKind::VariableNameTooLong(name.to_owned().to_string()));
 		}
 
+		#[cfg(not(feature = "compliance"))]
+		let _ = opts;
+
 		Ok(Self(name.into()))
 	}
 
