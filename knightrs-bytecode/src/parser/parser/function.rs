@@ -1,12 +1,14 @@
 use crate::parser::{ParseError, ParseErrorKind, Parseable, Parser, VariableName};
 use crate::program::JumpWhen;
-use crate::value::KnString;
-#[cfg(feature = "extensions")]
-use crate::vm::opcode::DynamicAssignment;
 use crate::vm::Opcode;
 use crate::Options;
 
 use super::SourceLocation;
+
+#[cfg(feature = "extensions")]
+use crate::value::KnString;
+#[cfg(feature = "extensions")]
+use crate::vm::opcode::DynamicAssignment;
 
 pub struct Function;
 

@@ -1,5 +1,5 @@
 use crate::parser::SourceLocation;
-use crate::strings::{Encoding, StringError};
+use crate::strings::StringError;
 use std::fmt::{self, Display, Formatter};
 
 /// An error that happens during program parsing.
@@ -64,7 +64,7 @@ pub enum ParseErrorKind {
 
 	#[cfg(feature = "compliance")]
 	#[error("invalid character {1:?} for encoding {0:?}")]
-	InvalidCharInEncoding(Encoding, char),
+	InvalidCharInEncoding(crate::strings::Encoding, char),
 
 	#[cfg(feature = "compliance")]
 	#[error("there were additional tokens in the source")]

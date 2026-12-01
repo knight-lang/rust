@@ -1,5 +1,4 @@
 use crate::gc::GcRoot;
-use crate::strings::KnStr;
 use std::io;
 
 use crate::gc::Gc;
@@ -115,7 +114,10 @@ impl<'gc> Environment<'gc> {
 	}
 
 	#[cfg(feature = "extensions")]
-	pub fn system(&mut self, cmd: &KnStr) -> crate::Result<GcRoot<'gc, KnString<'gc>>> {
+	pub fn system(
+		&mut self,
+		cmd: &crate::strings::KnStr,
+	) -> crate::Result<GcRoot<'gc, KnString<'gc>>> {
 		use std::process::{Command, Stdio};
 
 		let output = Command::new("/bin/sh")

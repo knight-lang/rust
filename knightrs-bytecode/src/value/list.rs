@@ -3,7 +3,7 @@ use crate::parser::{ParseError, Parseable, Parser};
 use crate::program::{Compilable, Compiler};
 use crate::strings::KnStr;
 use crate::value::{Boolean, Integer, KnString, NamedType, ToBoolean, ToInteger, ToKnString};
-use crate::{Environment, Error, Options};
+use crate::{Environment, Options};
 use std::cmp::Ordering;
 use std::fmt::{self, Debug, Formatter};
 use std::mem::{size_of, ManuallyDrop, MaybeUninit};
@@ -150,7 +150,7 @@ impl<'gc> List<'gc> {
 	) -> crate::Result<GcRoot<'gc, Self>> {
 		#[cfg(feature = "compliance")]
 		if opts.compliance.check_container_length && Self::COMPLIANCE_MAX_LEN < source.len() {
-			return Err(Error::ListIsTooLarge);
+			return Err(crate::Error::ListIsTooLarge);
 		}
 
 		#[cfg(not(feature = "compliance"))]
@@ -186,7 +186,7 @@ impl<'gc> List<'gc> {
 
 		#[cfg(feature = "compliance")]
 		if opts.compliance.check_container_length && Self::COMPLIANCE_MAX_LEN < source.len() {
-			return Err(Error::ListIsTooLarge);
+			return Err(crate::Error::ListIsTooLarge);
 		}
 
 		#[cfg(not(feature = "compliance"))]

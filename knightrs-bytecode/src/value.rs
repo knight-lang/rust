@@ -479,11 +479,11 @@ impl<'gc> Value<'gc> {
 		}
 
 		#[cfg(feature = "extensions")]
-		if env.opts().extensions.builtin_fns.boolean {
-			if let Some(b) = self.as_boolean() {
-				target.write((b | rhs.to_boolean(env)?).into());
-				return Ok(());
-			}
+		if env.opts().extensions.builtin_fns.boolean
+			&& let Some(b) = self.as_boolean()
+		{
+			target.write((b | rhs.to_boolean(env)?).into());
+			return Ok(());
 		}
 
 		// 	#[cfg(feature = "custom-types")]
@@ -582,22 +582,22 @@ impl<'gc> Value<'gc> {
 
 		#[cfg(feature = "extensions")]
 		{
-			if env.opts().extensions.builtin_fns.string {
-				if let Some(string) = self.as_knstring() {
-					let split = string.split(&rhs.to_knstring(env)?, env)?;
-					unsafe {
-						split.with_inner(|inner| target.write(inner.into()));
-					}
-					return Ok(());
+			if env.opts().extensions.builtin_fns.string
+				&& let Some(string) = self.as_knstring()
+			{
+				let split = string.split(&rhs.to_knstring(env)?, env)?;
+				unsafe {
+					split.with_inner(|inner| target.write(inner.into()));
 				}
+				return Ok(());
 			}
 
-			if env.opts().extensions.builtin_fns.list {
-				if let Some(list) = self.as_list() {
-					let _ = list;
-					// Ok(list.reduce(rhs, env)?.unwrap_or_default())
-					todo!()
-				}
+			if env.opts().extensions.builtin_fns.list
+				&& let Some(list) = self.as_list()
+			{
+				let _ = list;
+				// Ok(list.reduce(rhs, env)?.unwrap_or_default())
+				todo!()
 			}
 		}
 
@@ -620,12 +620,12 @@ impl<'gc> Value<'gc> {
 		{
 			// TODO: `printf`-style formatting
 
-			if env.opts().extensions.builtin_fns.list {
-				if let Some(list) = self.as_list() {
-					let _ = list;
-					// list.filter(rhs, env).map(Self::from)
-					todo!()
-				}
+			if env.opts().extensions.builtin_fns.list
+				&& let Some(list) = self.as_list()
+			{
+				let _ = list;
+				// list.filter(rhs, env).map(Self::from)
+				todo!()
 			}
 		}
 
@@ -676,12 +676,12 @@ impl<'gc> Value<'gc> {
 
 		#[cfg(feature = "extensions")]
 		{
-			if env.opts().extensions.builtin_fns.integer {
-				if let Some(integer) = self.as_integer() {
-					let _ = integer;
-					// Ok(integer.head().into()),
-					todo!()
-				}
+			if env.opts().extensions.builtin_fns.integer
+				&& let Some(integer) = self.as_integer()
+			{
+				let _ = integer;
+				// Ok(integer.head().into()),
+				todo!()
 			}
 		}
 
@@ -712,12 +712,12 @@ impl<'gc> Value<'gc> {
 
 		#[cfg(feature = "extensions")]
 		{
-			if env.opts().extensions.builtin_fns.integer {
-				if let Some(integer) = self.as_integer() {
-					let _ = integer;
-					// Ok(integer.tail().into()),
-					todo!()
-				}
+			if env.opts().extensions.builtin_fns.integer
+				&& let Some(integer) = self.as_integer()
+			{
+				let _ = integer;
+				// Ok(integer.tail().into()),
+				todo!()
 			}
 		}
 

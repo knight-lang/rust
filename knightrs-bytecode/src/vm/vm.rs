@@ -1,11 +1,14 @@
 use crate::gc::GarbageCollected;
 use std::cmp::Ordering;
+
+#[cfg(any(feature = "stacktrace", feature = "extensions"))]
+use crate::parser::VariableName;
+#[cfg(any(feature = "stacktrace", feature = "extensions"))]
 use std::collections::HashMap;
 
 use super::{Opcode, RuntimeError};
-use crate::parser::VariableName;
 use crate::program::{JumpIndex, Program};
-use crate::value::{Block, KnString, List, ToBoolean, ToInteger, ToKnString, Value};
+use crate::value::{Block, List, ToBoolean, ToInteger, ToKnString, Value};
 use crate::{Environment, Error};
 
 #[derive(Debug)]
@@ -115,7 +118,7 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 					}
 				})
 				.map(|str| {
-					KnString::new(str, self.env.opts(), self.env.gc())
+					crate::value::KnString::new(str, self.env.opts(), self.env.gc())
 						.map(|string| unsafe { string.assume_used() }.into())
 				})
 				.collect::<Result<Vec<_>, _>>()?;
