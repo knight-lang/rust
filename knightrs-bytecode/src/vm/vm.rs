@@ -390,6 +390,11 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 					if let Some(ip) = jumpstack.pop() {
 						likely_stable::likely(true);
 						unsafe { self.jump_to(ip) };
+
+						#[cfg(all(feature = "compliance", not(feature = "stacktrace")))]
+						{
+							self.callstack_len -= 1;
+						}
 					} else {
 						// There's nowhere to jump to, return the block of code.
 						debug_assert_eq!(self.stack.len(), 1, "should only have one value at the end");
@@ -424,6 +429,11 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 						likely_stable::likely(true);
 						jumpstack.push(self.current_index);
 						unsafe { self.jump_to(block.inner().0) };
+
+						#[cfg(all(feature = "compliance", not(feature = "stacktrace")))]
+						{
+							self.callstack_len += 1;
+						}
 						continue;
 					}
 
