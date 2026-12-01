@@ -299,7 +299,7 @@ impl Function {
 						'"' => break,
 						'{' => {
 							let gc = parser.gc();
-							let (compiler, opts) = parser._compiler_opts();
+							let (compiler, opts) = parser.compiler_opts();
 							KnString::new_unvalidated(std::mem::take(&mut acc), gc)
 								.compile(compiler, opts)?;
 
@@ -358,7 +358,7 @@ impl Function {
 				}
 
 				let gc = parser.gc();
-				let (compiler, opts) = parser._compiler_opts();
+				let (compiler, opts) = parser.compiler_opts();
 				KnString::new_unvalidated(acc, gc).compile(compiler, opts)?;
 
 				if should_add {

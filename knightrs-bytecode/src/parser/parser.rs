@@ -70,7 +70,7 @@ impl<'env, 'src, 'path, 'gc> Parser<'env, 'src, 'path, 'gc> {
 	}
 
 	#[must_use]
-	pub fn _compiler_opts(&mut self) -> (&mut Compiler<'src, 'path, 'gc>, &Options) {
+	pub fn compiler_opts(&mut self) -> (&mut Compiler<'src, 'path, 'gc>, &Options) {
 		(&mut self.compiler, self.env.opts())
 	}
 
@@ -234,9 +234,9 @@ impl<'env, 'src, 'path, 'gc> Parser<'env, 'src, 'path, 'gc> {
 				&& self.expr_depth >= crate::parser::MAX_EXPRESSION_NESTING
 			{
 				return Err(self.error(ParseErrorKind::TooManyNestedExpressions));
-			} else {
-				self.expr_depth += 1;
 			}
+
+			self.expr_depth += 1;
 		}
 
 		let result = self.parse_expression_without_depth();

@@ -1,3 +1,5 @@
+#![allow(clippy::struct_excessive_bools, reason = "the structs here are not state machines")]
+
 use crate::strings::Encoding;
 
 #[derive(Default, Clone)]
