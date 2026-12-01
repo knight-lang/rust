@@ -135,6 +135,8 @@ impl<'env, 'src, 'path, 'gc> Parser<'env, 'src, 'path, 'gc> {
 
 		#[cfg(feature = "check-parens")]
 		let check_parens = self.opts().check_parens;
+		#[cfg(feature = "compliance")]
+		let check_expression_nesting = self.env.opts().compliance.check_expression_nesting;
 
 		// TODO: when not in stacktrace mode, consider (, ), and : as whitespace
 		loop {
@@ -144,13 +146,11 @@ impl<'env, 'src, 'path, 'gc> Parser<'env, 'src, 'path, 'gc> {
 					return true;
 				}
 
-				#[cfg(feature = "check-parens")]
-				if check_parens {
-					// TODO: strict compliance
-					return false;
+				match c {
+					'(' | ')' => !check_parens,
+					':' => !check_expression_nesting,
+					_ => false,
 				}
-
-				matches!(c, '(' | ')' | ':')
 			});
 
 			// If we're not at the start of a comment, break out
