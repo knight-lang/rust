@@ -604,14 +604,24 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 				// TODO: the `vm` evals in its entirely own vm, which isnt what we wnat
 				#[cfg(feature = "extensions")]
 				Opcode::Eval => {
+					// Extract this out into its own function so it's not inlined, as that balloon's the size
+					// of the parser function
+					#[inline(never)]
+					fn run_eval<'gc>(
+						program: &crate::strings::KnStr,
+						env: &mut Environment<'gc>,
+					) -> crate::Result<Value<'gc>> {
+						let parser = crate::parser::Parser::new(
+							env,
+							crate::parser::source_location::ProgramSource::Eval,
+							program.as_str(),
+						)?;
+						let program = parser.parse_program()?;
+						Vm::new(&program, env).run_entire_program_without_argv()
+					}
+
 					let program = unsafe { arg![0] }.to_knstring(self.env)?;
-					let parser = crate::parser::Parser::new(
-						self.env,
-						crate::parser::source_location::ProgramSource::Eval,
-						program.as_str(),
-					)?;
-					let program = parser.parse_program()?;
-					let value = Vm::new(&program, self.env).run_entire_program_without_argv()?;
+					let value = run_eval(&program, self.env)?;
 					unsafe {
 						push_no_resize!(value);
 					}
