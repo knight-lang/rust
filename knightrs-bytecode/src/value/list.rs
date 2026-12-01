@@ -53,8 +53,9 @@ const SIZE_MASK_SHIFT: u8 = 6;
 const MAX_EMBEDDED_LENGTH: usize = (SIZE_MASK_FLAG >> SIZE_MASK_SHIFT) as usize;
 
 // TODO: If this isn't true, we're wasting space!
-sa::const_assert!(
-	MAX_EMBEDDED_LENGTH == (ALLOC_VALUE_SIZE_IN_BYTES - size_of::<u8>()) / size_of::<Value>()
+sa::const_assert_eq!(
+	MAX_EMBEDDED_LENGTH,
+	(ALLOC_VALUE_SIZE_IN_BYTES - size_of::<u8>()) / size_of::<Value>()
 );
 
 #[repr(C)]
@@ -270,7 +271,7 @@ impl<'gc> List<'gc> {
 		self.into_iter()
 	}
 
-	#[deprecated] // won't work with non-slice types
+	#[deprecated] // won't work with non-slice types, if we ever add optimizations for those in
 	fn __as_slice<'e>(&'e self) -> &'e [Value<'gc>] {
 		let (flags, inner) = self.flags_and_inner();
 

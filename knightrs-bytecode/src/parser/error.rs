@@ -15,8 +15,8 @@ pub struct ParseError<'path> {
 }
 
 impl std::error::Error for ParseError<'_> {
-	fn cause(&self) -> Option<&dyn std::error::Error> {
-		self.kind.cause()
+	fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+		self.kind.source()
 	}
 }
 

@@ -46,6 +46,9 @@ impl<'gc> ToList<'gc> for Boolean {
 			return Err(crate::Error::ConversionNotDefined { to: "List", from: "Boolean" });
 		}
 
+		#[cfg(not(feature = "compliance"))]
+		let _ = env;
+
 		if *self {
 			Ok(List::from_slice_unvalidated(&[(*self).into()], env.gc()))
 			// Ok(GcRoot::new_unchecked(crate::value::list::consts::JUST_TRUE))

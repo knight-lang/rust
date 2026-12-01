@@ -41,7 +41,7 @@ pub struct Program<'src, 'path, 'gc> {
 	// correspond to the first instruction of a [`Block`]) to the (optional) name of the block, and
 	// the location where the block was declared.
 	#[cfg(feature = "stacktrace")]
-	#[cfg_attr(debug_assertions, allow(unused))] // TODO: do we need it?
+	#[allow(unused)] // TODO: do we need it?
 	// (IMPL NOTE: Technically, do we need the source location? it's not currently used in msgs.)
 	block_locations: HashMap<JumpIndex, (Option<VariableName<'src>>, SourceLocation<'path>)>,
 
