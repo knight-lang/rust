@@ -43,6 +43,7 @@ impl<'src> VariableName<'src> {
 	///
 	/// # Compliance
 	/// It's a Knight compliance violation if `name`'s length is longer than [`Self::MAX_NAME_LEN`].
+	#[must_use]
 	pub fn new_unvalidated(name: &'src KnStr) -> Self {
 		debug_assert!(name.len() <= Self::MAX_NAME_LEN);
 
@@ -50,6 +51,7 @@ impl<'src> VariableName<'src> {
 	}
 
 	/// Converts `self` into an owned version of a [`VariableName`].
+	#[must_use]
 	pub fn become_owned(self) -> VariableName<'static> {
 		VariableName(self.0.into_owned_a())
 	}

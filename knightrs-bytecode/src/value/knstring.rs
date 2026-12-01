@@ -272,6 +272,7 @@ impl<'gc> KnString<'gc> {
 	}
 
 	/// Returns the underlying [`KnStr`].
+	#[must_use]
 	pub fn as_knstr(&self) -> &KnStr {
 		let (flags, inner) = self.flags_and_inner();
 
@@ -287,6 +288,7 @@ impl<'gc> KnString<'gc> {
 		}
 	}
 
+	#[must_use]
 	pub fn len(&self) -> usize {
 		let (flags, inner) = self.flags_and_inner();
 
@@ -298,6 +300,7 @@ impl<'gc> KnString<'gc> {
 	}
 
 	#[inline]
+	#[must_use]
 	pub fn is_empty(&self) -> bool {
 		self.len() == 0
 	}

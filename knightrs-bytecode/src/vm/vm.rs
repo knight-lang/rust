@@ -205,6 +205,7 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 	}
 
 	#[cfg(feature = "stacktrace")]
+	#[must_use]
 	pub fn stacktrace(&self) -> crate::vm::stacktrace::Stacktrace<'_, 'path> {
 		use crate::vm::stacktrace::{Callsite, Stacktrace};
 
@@ -665,7 +666,7 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 
 	// SAFETY: offset must be a valid place to jump to
 	unsafe fn jump_to(&mut self, offset: usize) {
-		self.current_index = offset
+		self.current_index = offset;
 	}
 
 	// SAFETY: the `offset` must be a valid variable offset
@@ -702,6 +703,6 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 		#[cfg(feature = "check-variables")]
 		let value = Some(value);
 
-		*unsafe { self.variables.get_unchecked_mut(offset) } = value
+		*unsafe { self.variables.get_unchecked_mut(offset) } = value;
 	}
 }

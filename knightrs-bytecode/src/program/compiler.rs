@@ -110,6 +110,7 @@ impl<'src, 'path, 'gc> Compiler<'src, 'path, 'gc> {
 	/// value on top of its stack whenever it returns, which is the return value of the program.
 	///
 	/// Additionally, the caller must enure that all deferred jumps have been `jump_to`'d
+	#[must_use]
 	pub unsafe fn build(mut self) -> Program<'src, 'path, 'gc> {
 		// SAFETY: The caller guarantees that we'll always have exactly one opcode on the top when
 		// the program is finished executing, so we know
@@ -119,7 +120,7 @@ impl<'src, 'path, 'gc> Compiler<'src, 'path, 'gc> {
 
 		#[cfg(debug_assertions)]
 		for &opcode in self.code.iter() {
-			debug_assert_ne!(opcode, 0, "deferred jump which was never un-deferred encountered.")
+			debug_assert_ne!(opcode, 0, "deferred jump which was never un-deferred encountered.");
 		}
 
 		Program {
@@ -138,6 +139,7 @@ impl<'src, 'path, 'gc> Compiler<'src, 'path, 'gc> {
 	}
 
 	/// Gets the current index for the program, for use later on with jumps.
+	#[must_use]
 	pub fn jump_index(&self) -> JumpIndex {
 		JumpIndex(self.code.len())
 	}
@@ -188,14 +190,14 @@ impl<'src, 'path, 'gc> Compiler<'src, 'path, 'gc> {
 		debug_assert!(opcode.takes_offset());
 
 		// No need to check if `offset as InstructionAndOffset`'s topbit is nonzero, as that's so massive it'll never happen
-		self.code.push(code_from_opcode_and_offset(opcode, offset))
+		self.code.push(code_from_opcode_and_offset(opcode, offset));
 	}
 
 	// SAFETY: `opcode` mustn't take an offset
 	pub unsafe fn opcode_without_offset(&mut self, opcode: Opcode) {
 		debug_assert!(!opcode.takes_offset());
 
-		self.code.push(code_from_opcode_and_offset(opcode, 0)) // any offset'll do, it's ignored
+		self.code.push(code_from_opcode_and_offset(opcode, 0)); // any offset'll do, it's ignored
 	}
 
 	pub fn push_constant(&mut self, value: Value<'gc>) {

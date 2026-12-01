@@ -12,10 +12,12 @@ impl NamedType for Block {
 }
 
 impl Block {
+	#[must_use]
 	pub const fn new(idx: JumpIndex) -> Self {
 		Self(idx)
 	}
 
+	#[must_use]
 	pub fn inner(self) -> JumpIndex {
 		self.0
 	}

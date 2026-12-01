@@ -97,12 +97,14 @@ impl Opcode {
 
 	/// The amount of arguments the opcode expects the stack to have.
 	#[inline]
+	#[must_use]
 	pub const fn arity(self) -> usize {
 		((self as u8) >> 5) as usize
 	}
 
 	/// Whether the opcode takes an offset
 	#[inline]
+	#[must_use]
 	pub const fn takes_offset(self) -> bool {
 		(self as u8) & 1 != 0
 	}
@@ -112,6 +114,7 @@ impl Opcode {
 	/// # Safety
 	/// The caller must ensure that `byte` corresponds to a valid [`Opcode`] representation.
 	#[cfg_attr(not(debug_assertions), inline)]
+	#[must_use]
 	pub unsafe fn from_byte_unchecked(byte: u8) -> Self {
 		debug_assert!(
 			// Builtins

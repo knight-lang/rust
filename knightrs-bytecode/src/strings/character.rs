@@ -5,10 +5,12 @@ use std::fmt::{self, Display, Formatter};
 pub struct Character(char);
 
 impl Character {
+	#[must_use]
 	pub fn new(chr: char, encoding: &Encoding) -> Option<Self> {
 		encoding.is_char_valid(chr).then_some(Self(chr))
 	}
 
+	#[must_use]
 	pub fn inner(self) -> char {
 		self.0
 	}

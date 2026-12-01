@@ -132,10 +132,12 @@ impl<'gc> List<'gc> {
 	/// The maximum length a list can be when compliance checking is enabled.
 	pub const COMPLIANCE_MAX_LEN: usize = i32::MAX as usize;
 
+	#[must_use]
 	pub fn into_raw(self) -> *const ValueInner {
 		self.0.cast()
 	}
 
+	#[must_use]
 	pub unsafe fn from_raw(ptr: *const ValueInner) -> Self {
 		Self(ptr.cast())
 	}
@@ -267,6 +269,7 @@ impl<'gc> List<'gc> {
 		}
 	}
 
+	#[must_use]
 	pub fn iter(&self) -> Iter<'_, 'gc> {
 		self.into_iter()
 	}
@@ -286,6 +289,7 @@ impl<'gc> List<'gc> {
 		}
 	}
 
+	#[must_use]
 	pub fn len(&self) -> usize {
 		let (flags, inner) = self.flags_and_inner();
 
@@ -296,6 +300,7 @@ impl<'gc> List<'gc> {
 		}
 	}
 
+	#[must_use]
 	pub fn is_empty(&self) -> bool {
 		self.len() == 0
 	}
@@ -376,6 +381,7 @@ impl<'gc> List<'gc> {
 		self.into_iter().next().ok_or(crate::Error::DomainError("empty list for head"))
 	}
 
+	#[must_use]
 	pub fn get(&self, index: usize) -> Option<Value<'gc>> {
 		self.into_iter().nth(index)
 	}

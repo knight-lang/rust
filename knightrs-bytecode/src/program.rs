@@ -114,6 +114,7 @@ impl<'src, 'path, 'gc> Program<'src, 'path, 'gc> {
 	/// # Safety
 	/// `location` must be `<` the source code's length.
 	#[inline]
+	#[must_use]
 	pub unsafe fn opcode_at(&self, location: usize) -> (Opcode, usize) {
 		debug_assert!(location < self.code.len());
 
@@ -142,6 +143,7 @@ impl<'src, 'path, 'gc> Program<'src, 'path, 'gc> {
 	///
 	/// # Safety
 	/// `offset` must be a valid offset into the list of constants.
+	#[must_use]
 	pub unsafe fn constant_at(&self, offset: usize) -> Value<'gc> {
 		debug_assert!(offset < self.constants.len());
 		unsafe { *self.constants.get_unchecked(offset) }
@@ -149,17 +151,20 @@ impl<'src, 'path, 'gc> Program<'src, 'path, 'gc> {
 
 	/// The number of variables that're defined in this program.
 	#[inline]
+	#[must_use]
 	pub fn num_variables(&self) -> usize {
 		self.variables.len()
 	}
 
 	/// Gets the variable at `idx`.
+	#[must_use]
 	pub fn variable_name(&self, var_idx: usize) -> &VariableName<'src> {
 		&self.variables[var_idx]
 	}
 
 	/// Gets the variable at `idx`.
 	#[cfg(feature = "extensions")]
+	#[must_use]
 	pub fn variable_index(&self, name: &VariableName<'_>) -> Option<usize> {
 		self.variables.get_index_of(name)
 	}
@@ -169,6 +174,7 @@ impl<'src, 'path, 'gc> Program<'src, 'path, 'gc> {
 	/// If `offset` doesn't directly map to a known source location, [`source_location_at`] works
 	/// backwards until one is found. (Offset of `0` always has a source location.)
 	#[cfg(feature = "stacktrace")]
+	#[must_use]
 	pub fn source_location_at(&self, mut offset: usize) -> SourceLocation<'path> {
 		loop {
 			// Note that this will never go below zero, as the first line is always recorded

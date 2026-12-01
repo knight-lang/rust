@@ -7,11 +7,13 @@ pub struct Stacktrace<'src, 'path>(Box<[Callsite<'src, 'path>]>);
 
 impl<'src, 'path> Stacktrace<'src, 'path> {
 	/// Create a new [`Stacktrace`] from the list of callsites.
+	#[must_use]
 	pub fn new(iter: impl IntoIterator<Item = Callsite<'src, 'path>>) -> Self {
 		Self(iter.into_iter().collect())
 	}
 
 	/// Get all the callsites in this stacktrace.
+	#[must_use]
 	pub fn callsites(&self) -> &[Callsite<'src, 'path>] {
 		&self.0
 	}
@@ -37,16 +39,19 @@ pub struct Callsite<'src, 'path> {
 impl<'src, 'path> Callsite<'src, 'path> {
 	/// Creates a new [`Callsite`]. The `fn_name` can be supplied to indicate the call happened within
 	/// a function.
+	#[must_use]
 	pub fn new(fn_name: Option<VariableName<'src>>, location: SourceLocation<'path>) -> Self {
 		Self { location, fn_name }
 	}
 
 	/// The name of function, if present.
+	#[must_use]
 	pub fn fn_name(&self) -> Option<&VariableName<'src>> {
 		self.fn_name.as_ref()
 	}
 
 	/// The name of function, if present.
+	#[must_use]
 	pub fn location(&self) -> SourceLocation<'path> {
 		self.location
 	}

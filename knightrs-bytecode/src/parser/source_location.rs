@@ -31,6 +31,7 @@ impl<'path> SourceLocation<'path> {
 	///
 	/// It's a logical error for `lineno` to be zero, as line numbering starts at one. However, this
 	/// is only checked in debug mode as it's not a requirement for anything else.
+	#[must_use]
 	pub const fn new(source: ProgramSource<'path>, lineno: usize) -> Self {
 		debug_assert!(lineno != 0);
 
@@ -38,11 +39,13 @@ impl<'path> SourceLocation<'path> {
 	}
 
 	/// The filename of this source location.
+	#[must_use]
 	pub const fn source(&self) -> ProgramSource<'path> {
 		self.source
 	}
 
 	/// The line number for this source location/
+	#[must_use]
 	pub const fn lineno(&self) -> usize {
 		self.lineno
 	}

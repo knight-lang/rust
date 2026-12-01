@@ -112,6 +112,7 @@ impl Integer {
 	pub const ONE: Self = Self(1);
 
 	/// Returns the value contained within the integer.
+	#[must_use]
 	pub const fn inner(self) -> IntegerInner {
 		self.0
 	}
@@ -122,6 +123,7 @@ impl Integer {
 	/// This should only be called with `int`s known to be within the range of `i32`s; Calling it
 	/// with integers outside `i32`'s bounds can make non-spec-compliant programs seem compliant.
 	#[inline]
+	#[must_use]
 	pub const fn new_unvalidated(int: IntegerInner) -> Self {
 		// Sanity check, make sure it's in bounds.
 		debug_assert!((i32::MIN as IntegerInner) <= int && int <= (i32::MAX as IntegerInner));
@@ -130,6 +132,7 @@ impl Integer {
 	}
 
 	#[inline]
+	#[must_use]
 	#[doc(hidden)]
 	pub const fn new_unvalidated_unchecked(int: IntegerInner) -> Self {
 		Self(int)
@@ -154,6 +157,7 @@ impl Integer {
 
 	/// Returns the maximum value for [`Integer`]s given `opts`.
 	#[cfg_attr(not(feature = "compliance"), inline)]
+	#[must_use]
 	pub fn max(opts: &Options) -> Self {
 		#[cfg(feature = "compliance")]
 		if opts.compliance.i32_integer {
@@ -168,6 +172,7 @@ impl Integer {
 
 	/// Returns the minimum value for [`Integer`]s given `opts`.
 	#[cfg_attr(not(feature = "compliance"), inline)]
+	#[must_use]
 	pub fn min(opts: &Options) -> Self {
 		#[cfg(feature = "compliance")]
 		if opts.compliance.i32_integer {
@@ -356,6 +361,7 @@ impl Integer {
 	}
 
 	/// Gets the amount of digits in `self`.
+	#[must_use]
 	pub fn number_of_digits(self) -> usize {
 		use std::cmp::Ordering;
 

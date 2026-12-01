@@ -66,6 +66,7 @@ impl KnStr {
 	/// [`COMPLIANCE_MAX_LEN`]: Self::COMPLIANCE_MAX_LEN
 	/// [`Encoding::Knight::validate`]: super::Encoding::Knight::validate
 	#[inline]
+	#[must_use]
 	pub const fn new_unvalidated(source: &str) -> &Self {
 		#[cfg(feature = "compliance")] // Only enable debug checks in compliance mode
 		{
@@ -109,23 +110,27 @@ impl KnStr {
 
 	/// Returns the underlying `str`.
 	#[inline]
+	#[must_use]
 	pub const fn as_str(&self) -> &str {
 		&self.0
 	}
 
 	/// Returns whether this string is empty.
 	#[inline]
+	#[must_use]
 	pub const fn is_empty(&self) -> bool {
 		self.0.is_empty()
 	}
 
 	/// Returns the length of this string, in bytes.
 	#[inline]
+	#[must_use]
 	pub const fn len(&self) -> usize {
 		self.0.len()
 	}
 
 	/// Returns a subslice of the `KnStr`, or `None` if the range is out of bounds.
+	#[must_use]
 	pub fn get(&self, range: impl std::slice::SliceIndex<str, Output = str>) -> Option<&Self> {
 		// COMPLIANCE: We're getting a substr of a valid KnStr, so we know it must contain valid chars
 		// and be the correct length..

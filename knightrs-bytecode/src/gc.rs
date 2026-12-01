@@ -272,7 +272,7 @@ impl Gc {
 	// pub only for testing
 	pub unsafe fn mark_and_sweep(&self) {
 		for mark_fn in self.0.borrow().mark_fns.values() {
-			mark_fn()
+			mark_fn();
 		}
 
 		// Mark all elements accessible from the root

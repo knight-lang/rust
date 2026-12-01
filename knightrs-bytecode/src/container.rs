@@ -97,7 +97,7 @@ impl<T: Ord + ?Sized> Ord for RcOrRef<'_, T> {
 
 impl<T: Hash + ?Sized> Hash for RcOrRef<'_, T> {
 	fn hash<H: Hasher>(&self, state: &mut H) {
-		self.as_ref().hash(state)
+		self.as_ref().hash(state);
 	}
 }
 

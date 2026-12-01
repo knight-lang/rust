@@ -40,6 +40,7 @@ impl Display for EncodingError {
 }
 
 impl Encoding {
+	#[must_use]
 	pub const fn is_char_valid(self, chr: char) -> bool {
 		#[cfg(not(feature = "compliance"))]
 		let _ = chr;

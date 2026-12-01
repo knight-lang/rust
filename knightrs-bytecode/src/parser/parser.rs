@@ -64,22 +64,27 @@ impl<'env, 'src, 'path, 'gc> Parser<'env, 'src, 'path, 'gc> {
 		})
 	}
 
+	#[must_use]
 	pub fn compiler(&mut self) -> &mut Compiler<'src, 'path, 'gc> {
 		&mut self.compiler
 	}
 
+	#[must_use]
 	pub fn _compiler_opts(&mut self) -> (&mut Compiler<'src, 'path, 'gc>, &Options) {
 		(&mut self.compiler, self.env.opts())
 	}
 
+	#[must_use]
 	pub fn opts(&self) -> &Options {
 		self.env.opts()
 	}
 
+	#[must_use]
 	pub fn gc(&self) -> &'gc Gc {
 		self.env.gc()
 	}
 
+	#[must_use]
 	pub fn peek(&self) -> Option<char> {
 		self.source.chars().next()
 	}
@@ -186,7 +191,7 @@ impl<'env, 'src, 'path, 'gc> Parser<'env, 'src, 'path, 'gc> {
 		Some(start.get(..start.len() - self.source.len()).unwrap())
 	}
 
-	// ick,
+	#[must_use]
 	pub fn location(&self) -> SourceLocation<'path> {
 		SourceLocation::new(self.filename, self.lineno)
 	}

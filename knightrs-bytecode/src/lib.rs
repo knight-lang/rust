@@ -1,4 +1,5 @@
 #![allow(clippy::module_inception)] // False-positives on `mod.rs`, and this is how i made it honestly.
+#![allow(clippy::missing_safety_doc)] // I need to add them in...
 #![cfg_attr(debug_assertions, allow(deprecated))] // allow our own deprecated stuff while debugging
 #![warn(unsafe_op_in_unsafe_fn)]
 

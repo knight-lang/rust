@@ -25,10 +25,12 @@ impl<'gc> Environment<'gc> {
 		Self { opts, rng: StdRng::from_entropy(), gc }
 	}
 
+	#[must_use]
 	pub fn opts(&self) -> &Options {
 		&self.opts
 	}
 
+	#[must_use]
 	pub fn gc(&self) -> &'gc Gc {
 		self.gc
 	}
@@ -51,10 +53,8 @@ impl<'gc> Environment<'gc> {
 			while line.ends_with('\r') {
 				line.pop();
 			}
-		} else {
-			if line.ends_with('\r') {
-				line.pop();
-			}
+		} else if line.ends_with('\r') {
+			line.pop();
 		}
 
 		Ok(Some(KnString::new(line, self.opts(), self.gc())?))
@@ -93,7 +93,7 @@ impl<'gc> Environment<'gc> {
 
 	#[cfg(feature = "extensions")]
 	pub fn seed_random(&mut self, seed: Integer) {
-		self.rng = StdRng::seed_from_u64(seed.inner() as u64)
+		self.rng = StdRng::seed_from_u64(seed.inner() as u64);
 	}
 
 	pub fn random(&mut self) -> crate::Result<Integer> {

@@ -219,12 +219,14 @@ impl<'gc> Value<'gc> {
 
 	/// Returns whether [`self`] is NULL.
 	#[inline]
+	#[must_use]
 	pub const fn is_null(self) -> bool {
 		self.repr() == Self::NULL.repr()
 	}
 
 	/// Returns the underlying [`Integer`], if `self` is actually an integer.
 	#[inline]
+	#[must_use]
 	pub const fn as_integer(self) -> Option<Integer> {
 		if self.repr() & TAG_MASK_INT == TAG_INT {
 			Some(Integer::new_unvalidated_unchecked(
@@ -237,6 +239,7 @@ impl<'gc> Value<'gc> {
 
 	/// Returns the underlying [`Boolean`], if `self` is actually a boolean.
 	#[inline]
+	#[must_use]
 	pub const fn as_boolean(self) -> Option<Boolean> {
 		if self.repr() == Self::TRUE.repr() {
 			Some(true)
@@ -249,6 +252,7 @@ impl<'gc> Value<'gc> {
 
 	/// Returns the underlying [`Block`], if `self` is actually a block.
 	#[inline]
+	#[must_use]
 	pub fn as_block(self) -> Option<Block> {
 		if self.repr() & TAG_MASK == TAG_BLOCK {
 			Some(Block::new(JumpIndex(self.repr() as usize >> TAG_SHIFT)))
@@ -259,6 +263,7 @@ impl<'gc> Value<'gc> {
 
 	/// Returns the underlying [`List`], if `self` is actually a list.
 	#[inline]
+	#[must_use]
 	pub fn as_list(self) -> Option<List<'gc>> {
 		if self.is_alloc() {
 			unsafe { ValueInner::as_list(self.0.ptr) }
@@ -269,6 +274,7 @@ impl<'gc> Value<'gc> {
 
 	/// Returns the underlying [`KnString`], if `self` is actually a string.
 	#[inline]
+	#[must_use]
 	pub fn as_knstring(self) -> Option<KnString<'gc>> {
 		if self.is_alloc() {
 			unsafe { ValueInner::as_knstring(self.0.ptr) }
