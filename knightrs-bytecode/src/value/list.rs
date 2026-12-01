@@ -426,6 +426,28 @@ impl<'gc> List<'gc> {
 		function: &'static str,
 		env: &mut Environment<'gc>,
 	) -> crate::Result<Ordering> {
+		#[cfg(feature = "compliance")]
+		if env.opts().compliance.strict_list_comparison {
+			fn find_invalid<'a>(
+				function: &'static str,
+				iter: impl IntoIterator<Item = Value<'a>>,
+			) -> crate::Result<()> {
+				iter
+					.into_iter()
+					.find_map(|ele| {
+						if ele.is_null() || ele.as_block().is_some() {
+							Some(Err(crate::Error::TypeError { type_name: ele.type_name(), function }))
+						} else {
+							None
+						}
+					})
+					.unwrap_or(Ok(()))
+			}
+
+			find_invalid(function, self)?;
+			find_invalid(function, other)?;
+		}
+
 		for (left, right) in self.into_iter().zip(other) {
 			let cmp = left.kn_compare(&right, function, env)?;
 			if cmp != Ordering::Equal {

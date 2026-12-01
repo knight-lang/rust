@@ -112,6 +112,12 @@ pub struct Compliance {
 	/// Additionally, some `Block` conversions are defined, to speed up implementations.
 	pub no_block_conversions: bool,
 
+	/// Ensure that list comparison is striclty performed, i.e. ensure that invalid elements do not
+	/// occur in either list before actually performing any comparisons.
+	///
+	/// Note that this doesn't interact with `strict_blocks`.
+	pub strict_list_comparison: bool,
+
 	/// Change [`Env::random`] to exclusively return integers within the range `0..=32767`.
 	///
 	/// Without this, [`Env::random`]'s maximum is bounded [`Integer::max`]. See also
