@@ -3,13 +3,19 @@ use crate::options::Options;
 use crate::parser::{ParseError, Parser};
 use crate::program::{Compilable, Compiler};
 use crate::strings::KnStr;
-use std::fmt::{self, Display, Formatter};
+use std::fmt::{self, Debug, Display, Formatter};
 
 /// The name of a variable within Knight.
 ///
 /// It's scoped to `'src`, but can be made static via [`VariableName::become_owned`].
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 pub struct VariableName<'src>(crate::container::RcOrRef<'src, KnStr>);
+
+impl Debug for VariableName<'_> {
+	fn fmt(&self, f: &mut Formatter) -> fmt::Result {
+		write!(f, "VariableName({:?})", self.0.as_str())
+	}
+}
 
 impl<'src> VariableName<'src> {
 	/// The maximum length that variables can have when compliance checking is disabled.

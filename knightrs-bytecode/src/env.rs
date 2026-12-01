@@ -6,11 +6,18 @@ use crate::gc::Gc;
 use crate::options::Options;
 use crate::value::{Integer, KnString};
 use rand::{rngs::StdRng, Rng, SeedableRng};
+use std::fmt::{self, Debug, Formatter};
 
 pub struct Environment<'gc> {
 	opts: Options,
 	rng: StdRng,
 	gc: &'gc Gc,
+}
+
+impl Debug for Environment<'_> {
+	fn fmt(&self, f: &mut Formatter) -> fmt::Result {
+		write!(f, "Environment")
+	}
 }
 
 impl<'gc> Environment<'gc> {
