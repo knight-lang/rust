@@ -404,7 +404,7 @@ impl<'gc> Value<'gc> {
 			// integer bounds, and not on string lengths, so we do have to check in compliance mode.
 			#[cfg(feature = "compliance")]
 			if env.opts().compliance.i32_integer && !env.opts().compliance.check_container_length {
-				return Ok(Integer::new_error(string.len() as i64, env.opts())?);
+				return Ok(Integer::new(string.len() as i64, env.opts())?);
 			}
 
 			return Ok(Integer::new_unvalidated(string.len() as i64));
@@ -414,14 +414,14 @@ impl<'gc> Value<'gc> {
 			// (same guarantees as `ValueEnum::String`)
 			#[cfg(feature = "compliance")]
 			if env.opts().compliance.i32_integer && !env.opts().compliance.check_container_length {
-				return Ok(Integer::new_error(list.len() as i64, env.opts())?);
+				return Ok(Integer::new(list.len() as i64, env.opts())?);
 			}
 
 			return Ok(Integer::new_unvalidated(list.len() as i64));
 		}
 
 		// TODO: optimizations of other things
-		Ok(Integer::new_error(self.to_list(env)?.len() as i64, env.opts())?)
+		Ok(Integer::new(self.to_list(env)?.len() as i64, env.opts())?)
 	}
 
 	#[inline] // CHECKME: is this optimization worth it?
@@ -843,7 +843,7 @@ fn fix_len(
 			return Err(Error::TypeError { type_name: container.type_name(), function });
 		};
 
-		start = start.add(Integer::new_error(len as _, env.opts())?, env.opts())?;
+		start = start.add(Integer::new(len as _, env.opts())?, env.opts())?;
 	}
 
 	#[cfg(not(feature = "extensions"))]

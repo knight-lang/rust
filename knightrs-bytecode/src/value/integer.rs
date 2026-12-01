@@ -61,7 +61,6 @@ impl PartialOrd<IntegerInner> for Integer {
 #[derive(Error, Debug)]
 pub enum IntegerError {
 	/// A number doesn't fit in an `i32`; Only used when `compliance.i32_integer` is enabled.
-	#[deprecated]
 	#[cfg(feature = "compliance")]
 	#[error("integer {0} is out of bounds")]
 	IntegerOutOfBounds(IntegerInner),
@@ -141,8 +140,7 @@ impl Integer {
 	/// Without `compliance.i32_integer` enabled, this function never fails. When it's enabled, an
 	/// [`IntegerError::IntegerOutOfBounds`] is returned if the integer is not within the bounds.
 	#[cfg_attr(not(feature = "compliance"), inline)]
-	#[deprecated(note = "use `new` as it returns `Option` and the caller can do errors themselves")]
-	pub fn new_error(int: IntegerInner, opts: &Options) -> Result<Self, IntegerError> {
+	pub fn new(int: IntegerInner, opts: &Options) -> Result<Self, IntegerError> {
 		#[cfg(feature = "compliance")]
 		if opts.compliance.i32_integer && !(Self::min(opts).0..=Self::max(opts).0).contains(&int) {
 			return Err(IntegerError::IntegerOutOfBounds(int));
@@ -152,23 +150,6 @@ impl Integer {
 		let _ = opts;
 
 		Ok(Self(int))
-	}
-
-	/// Tries to create a new [`Integer`], with the given options.
-	///
-	/// When `compliance.i32_integer` is enabled, this function will return `None` if the given `int`
-	/// is not within the bounds of an `i32` integer. When it's disabled, this function never fails.
-	#[cfg_attr(not(feature = "compliance"), inline)]
-	pub fn new(int: IntegerInner, opts: &Options) -> Option<Self> {
-		#[cfg(feature = "compliance")]
-		if opts.compliance.i32_integer && !(Self::min(opts).0..=Self::max(opts).0).contains(&int) {
-			return None;
-		}
-
-		#[cfg(not(feature = "compliance"))]
-		let _ = opts;
-
-		Some(Self(int))
 	}
 
 	/// Returns the maximum value for [`Integer`]s given `opts`.
@@ -212,7 +193,7 @@ impl Integer {
 				_ if opts.compliance.check_overflow => self.0.checked_neg(),
 				_ => Some(self.0.wrapping_neg()),
 			}
-			.and_then(|int| Self::new(int, opts))
+			.and_then(|int| Self::new(int, opts).ok())
 			.ok_or(IntegerError::MethodOverflow('~'))
 		}
 
@@ -239,7 +220,7 @@ impl Integer {
 				_ if opts.compliance.check_overflow => checked(self.0, rhs),
 				_ => Some(wrapping(self.0, rhs)),
 			}
-			.and_then(|int| Self::new(int, opts))
+			.and_then(|int| Self::new(int, opts).ok())
 			.ok_or(IntegerError::MethodOverflow(func))
 		}
 
@@ -416,7 +397,7 @@ impl Integer {
 		}
 
 		match <IntegerInner as std::str::FromStr>::from_str(start) {
-			Ok(value) => Ok(Self::new_error(value, opts)?),
+			Ok(value) => Ok(Self::new(value, opts)?),
 			Err(err) => match err.kind() {
 				std::num::IntErrorKind::Empty | std::num::IntErrorKind::InvalidDigit => Ok(Self::ZERO),
 				std::num::IntErrorKind::PosOverflow | std::num::IntErrorKind::NegOverflow => {
@@ -446,7 +427,7 @@ impl<'path> Parseable<'_, 'path, '_> for Integer {
 		digits
 			.parse::<IntegerInner>()
 			.ok()
-			.and_then(|int| Integer::new(int, parser.opts()))
+			.and_then(|int| Self::new(int, parser.opts()).ok())
 			.map(Some)
 			.ok_or_else(|| parser.error(ParseErrorKind::IntegerLiteralOverflow))
 	}
