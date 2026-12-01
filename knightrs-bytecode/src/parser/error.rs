@@ -105,7 +105,7 @@ pub enum ParseErrorKind {
 impl ParseErrorKind {
 	// this tuple is a huge hack. maybe when i remove it i can also remove `'filename`
 	#[must_use]
-	pub fn error<'path>(self, whence: SourceLocation<'path>) -> ParseError<'path> {
+	pub fn error(self, whence: SourceLocation<'_>) -> ParseError<'_> {
 		ParseError { whence, kind: self }
 	}
 }

@@ -99,14 +99,14 @@ impl<'gc> Environment<'gc> {
 	pub fn random(&mut self) -> crate::Result<Integer> {
 		let min = match () {
 			#[cfg(feature = "extensions")]
-			_ if self.opts.extensions.breaking.random_can_be_negative => Integer::min(&self.opts).inner(),
-			_ => 0,
+			() if self.opts.extensions.breaking.random_can_be_negative => Integer::min(&self.opts).inner(),
+			() => 0,
 		};
 
 		let max = match () {
 			#[cfg(feature = "compliance")]
-			_ if self.opts.compliance.limit_rand_range => 0x7FFF,
-			_ => Integer::max(&self.opts).inner(),
+			() if self.opts.compliance.limit_rand_range => 0x7FFF,
+			() => Integer::max(&self.opts).inner(),
 		};
 
 		// We can do `new_unvalidated` as we clamp the min/max based on compliance.

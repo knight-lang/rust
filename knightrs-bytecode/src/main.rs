@@ -3,8 +3,8 @@ mod cli;
 use cli::CliOpts;
 use knightrs_bytecode::env::Environment;
 use knightrs_bytecode::gc::Gc;
-use knightrs_bytecode::parser::*;
-use knightrs_bytecode::vm::*;
+use knightrs_bytecode::parser::{source_location, Parser};
+use knightrs_bytecode::vm::Vm;
 use source_location::ProgramSource;
 
 fn run(
@@ -82,7 +82,7 @@ fn main() {
 			// TODO: args
 			for maybe_oops in cliopts.source_iter() {
 				if let Err(err) = maybe_oops.map_err(|x| x.to_string()).and_then(|(program, source)| {
-					run(&mut env, source, &program, cliopts.argv()).map_err(|s| s.to_string())
+					run(&mut env, source, &program, cliopts.argv()).map_err(|s| s.clone())
 				}) {
 					eprintln!("error: {err}");
 					std::process::exit(1);

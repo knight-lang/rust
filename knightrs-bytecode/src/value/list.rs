@@ -17,9 +17,10 @@ pub struct List<'gc>(*const Inner<'gc>);
 
 #[cfg_attr(debug_assertions, allow(unused))]
 pub(crate) mod consts {
+	#[allow(clippy::wildcard_imports)]
 	use super::*;
 
-	pub const JUST_TRUE: List = List(&JUST_TRUE_INNER);
+	pub const JUST_TRUE: List = List(&raw const JUST_TRUE_INNER);
 	static JUST_TRUE_INNER: Inner = Inner {
 		_alignment: ValueAlign,
 		// TODO: make the `FLAG_CUSTOM_2` use a function.
@@ -91,7 +92,7 @@ impl Default for List<'_> {
 			_align: MaybeUninit::uninit(),
 			kind: Kind { embedded: [Value::NULL; MAX_EMBEDDED_LENGTH] },
 		};
-		Self(&EMPTY_INNER)
+		Self(&raw const EMPTY_INNER)
 	}
 }
 

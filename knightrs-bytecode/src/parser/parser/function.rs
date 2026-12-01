@@ -287,6 +287,8 @@ impl Function {
 			'X' if parser.opts().extensions.syntax.string_interpolation
 				&& parser.advance_if('"').is_some() =>
 			{
+				use crate::program::Compilable;
+
 				let mut acc = String::new();
 				let mut should_add = false;
 				loop {
@@ -354,7 +356,6 @@ impl Function {
 						other => acc.push(other),
 					}
 				}
-				use crate::program::Compilable;
 
 				let gc = parser.gc();
 				let (compiler, opts) = parser._compiler_opts();

@@ -62,7 +62,7 @@ impl Display for Callsite<'_, '_> {
 		write!(f, "{}", self.location)?;
 
 		if let Some(ref fn_name) = self.fn_name {
-			write!(f, " (function {})", fn_name)?;
+			write!(f, " (function {fn_name})")?;
 		}
 
 		Ok(())

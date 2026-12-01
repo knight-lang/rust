@@ -1,3 +1,4 @@
+#![allow(clippy::doc_markdown, reason = "doc comments are actually --help usages")]
 use std::path::PathBuf;
 
 use clap::{error, CommandFactory, Parser};
@@ -543,16 +544,16 @@ impl CliOpts {
 	pub fn source_iter<'s>(
 		&'s self,
 	) -> Box<dyn Iterator<Item = std::io::Result<(String, ProgramSource<'s>)>> + 's> {
-		if !self.cli.expression.is_empty() {
-			Box::new(
-				// TODO: remove this clone
-				self.cli.expression.iter().map(|source| Ok((source.clone(), ProgramSource::ExprFlag))),
-			)
-		} else {
+		if self.cli.expression.is_empty() {
 			Box::new(self.cli.file.iter().map(|path| {
 				let source = std::fs::read_to_string(path)?;
 				Ok((source, ProgramSource::File(path)))
 			}))
+		} else {
+			Box::new(
+				// TODO: remove this clone
+				self.cli.expression.iter().map(|source| Ok((source.clone(), ProgramSource::ExprFlag))),
+			)
 		}
 	}
 }

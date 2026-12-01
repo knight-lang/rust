@@ -49,7 +49,7 @@ pub const FLAG_IS_STRING: u8 = 1 << 2;
 pub const FLAG_IS_LIST: u8 = 1 << 3;
 
 /// Indicates the [`ValueInner`] contains a custom type.
-/// (Note: must check if `FLAG_IS_STRING` isn't set,as it uses FLAG_CUSTOM_0_DONTUSE)
+/// (Note: must check if [`FLAG_IS_STRING`] isn't set, as it uses `FLAG_CUSTOM_0_DONTUSE`)
 pub const FLAG_IS_CUSTOM: u8 = 1 << 4;
 
 /// An unused flag that types can use for their own purposes.
@@ -86,13 +86,13 @@ impl Default for GcOptions {
 
 impl Default for Gc {
 	fn default() -> Self {
-		Self::new(Default::default())
+		Self::new(&GcOptions::default())
 	}
 }
 
 impl Gc {
 	/// Constructs a new [`Gc`] with the given `opts`, and returns it.
-	pub fn new(opts: GcOptions) -> Self {
+	pub fn new(opts: &GcOptions) -> Self {
 		Self(
 			Inner {
 				value_inners: (0..opts.starting_cap)
@@ -426,7 +426,7 @@ impl<'gc, T: AsValueInner> GcRoot<'gc, T> {
 
 	// SAFETY: The return value needs to now reference `self`
 	pub unsafe fn with_inner<R>(mut self, func: impl FnOnce(T) -> R) -> R {
-		let inner = unsafe { std::ptr::read(&self.0) };
+		let inner = unsafe { std::ptr::read(&raw const self.0) };
 		let result = func(inner);
 
 		self.unroot_inner();
@@ -436,7 +436,7 @@ impl<'gc, T: AsValueInner> GcRoot<'gc, T> {
 
 	// Marks the value as a permanent gc root, and returns it.
 	pub fn make_permanent(self) -> T {
-		let inner = unsafe { std::ptr::read(&self.0) };
+		let inner = unsafe { std::ptr::read(&raw const self.0) };
 		std::mem::forget(self);
 		inner
 	}

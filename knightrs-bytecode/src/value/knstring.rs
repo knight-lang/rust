@@ -26,6 +26,7 @@ pub trait ToKnString<'gc> {
 }
 
 pub(crate) mod consts {
+	#[allow(clippy::wildcard_imports)]
 	use super::*;
 
 	macro_rules! static_str {
@@ -157,7 +158,7 @@ impl Default for KnString<'_> {
 			kind: Kind { embedded: [0; MAX_EMBEDDED_LENGTH] },
 		};
 
-		Self(&EMPTY_INNER, PhantomData)
+		Self(&raw const EMPTY_INNER, PhantomData)
 	}
 }
 

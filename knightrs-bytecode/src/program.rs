@@ -90,9 +90,9 @@ impl Debug for Program<'_, '_, '_> {
 					let opcode = unsafe { Opcode::from_byte_unchecked(number as u8) };
 					let offset = (number >> 0o10) as usize;
 					if opcode.takes_offset() {
-						bytecode.entry(&format!("{}: {:?} (offset={})", idx, opcode, offset));
+						bytecode.entry(&format!("{idx}: {opcode:?} (offset={offset})"));
 					} else {
-						bytecode.entry(&format!("{}: {:?}", idx, opcode));
+						bytecode.entry(&format!("{idx}: {opcode:?}"));
 					}
 				}
 				bytecode.finish()
