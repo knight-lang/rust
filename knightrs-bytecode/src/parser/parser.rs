@@ -133,10 +133,27 @@ impl<'env, 'src, 'path, 'gc> Parser<'env, 'src, 'path, 'gc> {
 	pub fn strip_whitespace_and_comments(&mut self) -> Option<&'src str> {
 		let start = self.source;
 
-		#[cfg(feature = "check-parens")]
-		let check_parens = self.opts().check_parens;
-		#[cfg(feature = "compliance")]
-		let check_expression_nesting = self.env.opts().compliance.check_expression_nesting;
+		let check_parens = {
+			#[cfg(feature = "check-parens")]
+			{
+				self.opts().check_parens
+			}
+			#[cfg(not(feature = "check-parens"))]
+			{
+				false
+			}
+		};
+
+		let check_expression_nesting = {
+			#[cfg(feature = "compliance")]
+			{
+				self.env.opts().compliance.check_expression_nesting
+			}
+			#[cfg(not(feature = "compliance"))]
+			{
+				false
+			}
+		};
 
 		// TODO: when not in stacktrace mode, consider (, ), and : as whitespace
 		loop {
