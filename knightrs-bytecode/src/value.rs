@@ -409,25 +409,25 @@ impl<'gc> Value<'gc> {
 			// With compliance enabled, it's possible that we are only checking for compliance on
 			// integer bounds, and not on string lengths, so we do have to check in compliance mode.
 			#[cfg(feature = "compliance")]
-			if env.opts().compliance.i32_integer && !env.opts().compliance.check_container_length {
-				return Ok(Integer::new(string.len() as i64, env.opts())?);
+			if !env.opts().compliance.check_container_length {
+				return Ok(Integer::new(string.len() as _, env.opts())?);
 			}
 
-			return Ok(Integer::new_unvalidated(string.len() as i64));
+			return Ok(Integer::new_unvalidated(string.len() as _));
 		}
 
 		if let Some(list) = self.as_list() {
 			// (same guarantees as `ValueEnum::String`)
 			#[cfg(feature = "compliance")]
-			if env.opts().compliance.i32_integer && !env.opts().compliance.check_container_length {
-				return Ok(Integer::new(list.len() as i64, env.opts())?);
+			if !env.opts().compliance.check_container_length {
+				return Ok(Integer::new(list.len() as _, env.opts())?);
 			}
 
-			return Ok(Integer::new_unvalidated(list.len() as i64));
+			return Ok(Integer::new_unvalidated(list.len() as _));
 		}
 
 		// TODO: optimizations of other things
-		Ok(Integer::new(self.to_list(env)?.len() as i64, env.opts())?)
+		Ok(Integer::new(self.to_list(env)?.len() as _, env.opts())?)
 	}
 
 	#[inline] // CHECKME: is this optimization worth it?
@@ -868,7 +868,7 @@ impl ToInteger for Value<'_> {
 					|| self.as_integer() == Some(Integer::ZERO)
 			);
 
-			return Ok(Integer::new_unvalidated(0));
+			return Ok(Integer::ZERO);
 		}
 
 		if let Some(boolean) = self.as_boolean() {

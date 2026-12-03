@@ -1,15 +1,17 @@
 use super::{ParseErrorKind, Parseable, SourceLocation};
+use crate::container::RcOrRef;
 use crate::options::Options;
 use crate::parser::{ParseError, Parser};
 use crate::program::{Compilable, Compiler};
 use crate::strings::KnStr;
+
 use std::fmt::{self, Debug, Display, Formatter};
 
 /// The name of a variable within Knight.
 ///
 /// It's scoped to `'src`, but can be made static via [`VariableName::become_owned`].
 #[derive(Clone, PartialEq, Eq, Hash)]
-pub struct VariableName<'src>(crate::container::RcOrRef<'src, KnStr>);
+pub struct VariableName<'src>(RcOrRef<'src, KnStr>);
 
 impl Debug for VariableName<'_> {
 	fn fmt(&self, f: &mut Formatter) -> fmt::Result {
@@ -20,6 +22,10 @@ impl Debug for VariableName<'_> {
 impl<'src> VariableName<'src> {
 	/// The maximum length that variables can have when compliance checking is disabled.
 	pub const MAX_NAME_LEN: usize = 127;
+
+	/// The name for the `argv` variable, used in extensions.
+	#[cfg(feature = "extensions")]
+	pub const VAR_ARGV: Self = Self::new_unvalidated(KnStr::new_unvalidated("_argv"));
 
 	/// Creates a new [`VariableName`] from the given `name`.
 	///
@@ -44,10 +50,10 @@ impl<'src> VariableName<'src> {
 	/// # Compliance
 	/// It's a Knight compliance violation if `name`'s length is longer than [`Self::MAX_NAME_LEN`].
 	#[must_use]
-	pub fn new_unvalidated(name: &'src KnStr) -> Self {
+	pub const fn new_unvalidated(name: &'src KnStr) -> Self {
 		debug_assert!(name.len() <= Self::MAX_NAME_LEN);
 
-		Self(name.into())
+		Self(RcOrRef::new_ref(name))
 	}
 
 	/// Converts `self` into an owned version of a [`VariableName`].

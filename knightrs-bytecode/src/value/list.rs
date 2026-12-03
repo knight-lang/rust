@@ -546,7 +546,7 @@ impl NamedType for List<'_> {
 }
 
 impl ToBoolean for List<'_> {
-	/// Simply returns `self`.
+	/// Returns whether the list is nonempty.
 	#[inline]
 	fn to_boolean(&self, _: &mut Environment<'_>) -> crate::Result<Boolean> {
 		Ok(!self.is_empty())
@@ -554,15 +554,25 @@ impl ToBoolean for List<'_> {
 }
 
 impl ToInteger for List<'_> {
-	/// Returns `1` for true and `0` for false.
+	/// Returns the length of the list.
 	#[inline]
-	fn to_integer(&self, _: &mut Environment<'_>) -> crate::Result<Integer> {
+	fn to_integer(&self, env: &mut Environment<'_>) -> crate::Result<Integer> {
+		// If we check for compliance, and the container length is not checked, then
+		// it's possible that the length is larger than `i32::MAX`.
+		#[cfg(feature = "compliance")]
+		if !env.opts().compliance.check_container_length {
+			return Integer::new(self.len() as _, env.opts()).map_err(From::from);
+		}
+
+		#[cfg(not(feature = "compliance"))]
+		let _ = env;
+
 		Ok(Integer::new_unvalidated(self.len() as _))
 	}
 }
 
 impl<'gc> ToKnString<'gc> for List<'gc> {
-	/// Returns `"true"` for true and `"false"` for false.
+	/// Joins the string with a newline
 	#[inline]
 	fn to_knstring(&self, env: &mut Environment<'gc>) -> crate::Result<GcRoot<'gc, KnString<'gc>>> {
 		self.join(KnStr::new_unvalidated("\n"), env)
@@ -570,10 +580,9 @@ impl<'gc> ToKnString<'gc> for List<'gc> {
 }
 
 impl<'gc> ToList<'gc> for List<'gc> {
-	/// Returns an empty list for `false`, and a list with just `self` if true.
+	/// Returns a new `self.`
 	#[inline]
 	fn to_list(&self, _: &mut Environment<'gc>) -> crate::Result<GcRoot<'gc, List<'gc>>> {
-		// Since `self` is already a part of the gc, then cloning it does nothing.
 		Ok(GcRoot::new_unchecked(Self(self.0)))
 	}
 }
@@ -598,7 +607,7 @@ unsafe impl<'gc, 'path> Compilable<'_, 'path, 'gc> for GcRoot<'gc, List<'gc>> {
 		compiler: &mut Compiler<'_, 'path, 'gc>,
 		_: &Options,
 	) -> Result<(), ParseError<'path>> {
-		// TODO: SAFETY CHECK: compielr must have a reference to `self`
+		// TODO: SAFETY CHECK: compiler must have a reference to `self`
 		unsafe {
 			self.with_inner(|inner| compiler.push_constant(inner.into()));
 		}

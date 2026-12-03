@@ -193,10 +193,16 @@ impl<'gc> KnString<'gc> {
 		opts: &Options,
 		gc: &'gc Gc,
 	) -> Result<GcRoot<'gc, Self>, StringError> {
-		KnStr::new(&source, opts)?;
+		let _ = KnStr::new(&source, opts)?; // just check for the error.
 		Ok(Self::new_unvalidated(source, gc))
 	}
 
+	/// Creates a new [`KnString`], without performing any compliance validations.
+	///
+	/// # Compliance
+	/// To ensure Knight spec compliance, callers to this function must ensure
+	/// that `source` is valid [`Encoding::Knight`](crate::strings::Encoding::Knight), and that
+	/// it isn't longer than [`KnStr::COMPLIANCE_MAX_LEN`].
 	pub fn new_unvalidated(source: String, gc: &'gc Gc) -> GcRoot<'gc, Self> {
 		if source.is_empty() {
 			return GcRoot::new_unchecked(Self::default());
@@ -378,6 +384,7 @@ impl<'gc> KnString<'gc> {
 			.ok_or(crate::Error::DomainError("empty string for head"))?
 			.encode_utf8(&mut buf);
 
+		// COMPLIANCE: Came from a valid encoding, and length is only 4 max.
 		Ok(Self::from_knstr(KnStr::new_unvalidated(head_string), gc))
 	}
 
@@ -387,6 +394,8 @@ impl<'gc> KnString<'gc> {
 			return Err(crate::Error::DomainError("empty string for tail"));
 		}
 
+		// COMPLIANCE: Came from a valid encoding, and length is strictly less
+		// than `self`, which is a valid length.
 		Ok(Self::from_knstr(KnStr::new_unvalidated(chars.as_str()), gc))
 	}
 
@@ -394,6 +403,7 @@ impl<'gc> KnString<'gc> {
 		let first =
 			self.as_str().chars().next().ok_or(crate::Error::DomainError("empty string for head"))?;
 
+		// Compliance: maximum `char` is far smaller than an int max
 		Ok(Integer::new_unvalidated(first as _))
 	}
 
@@ -406,6 +416,8 @@ impl<'gc> KnString<'gc> {
 			.get(index)
 			.ok_or(crate::Error::DomainError("invalid args for get for str"))?;
 
+		// COMPLIANCE: Came from a valid encoding, and length is less than or
+		// equal to that of `self`, which is a valid length.
 		Ok(Self::from_knstr(KnStr::new_unvalidated(rest), gc))
 	}
 
@@ -523,6 +535,8 @@ impl<'gc> ToList<'gc> for KnString<'gc> {
 		let chars = self
 			.chars()
 			.map(|c| {
+				// Compliance: the char was already a valid encoding, and is only up
+				// to 4 bytes long.
 				let chr_string = Self::new_unvalidated(c.to_string(), env.gc());
 				unsafe { chr_string.assume_used() }.into()
 			})

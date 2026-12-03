@@ -21,13 +21,6 @@ impl Debug for KnStr {
 	}
 }
 
-impl Default for &'_ KnStr {
-	#[inline]
-	fn default() -> Self {
-		KnStr::new_unvalidated("")
-	}
-}
-
 /// The error that can arise when [creating new KnStr](KnStr::new)s.
 ///
 /// Note that unless `compliance` is enabled, this will never be returned.

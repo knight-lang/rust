@@ -33,7 +33,7 @@ impl ToInteger for Boolean {
 	#[inline]
 	fn to_integer(&self, _: &mut Environment<'_>) -> crate::Result<Integer> {
 		// COMPLIANCE: Both `0` and `1` are always valid integers.
-		Ok(Integer::new_unvalidated(*self as i64))
+		Ok(if *self { Integer::ONE } else { Integer::ZERO })
 	}
 }
 

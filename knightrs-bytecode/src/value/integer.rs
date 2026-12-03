@@ -4,6 +4,7 @@ use crate::program::{Compilable, Compiler};
 use crate::strings::{Character, Encoding};
 use crate::value::{Boolean, KnString, List, NamedType, ToBoolean, ToKnString, ToList};
 use crate::{Environment, Options};
+use std::cmp::Ordering;
 use std::fmt::{self, Debug, Display, Formatter};
 
 /// Integer is the integer type within Knight programs
@@ -52,7 +53,7 @@ impl PartialEq<IntegerInner> for Integer {
 
 impl PartialOrd<IntegerInner> for Integer {
 	#[inline]
-	fn partial_cmp(&self, rhs: &IntegerInner) -> Option<std::cmp::Ordering> {
+	fn partial_cmp(&self, rhs: &IntegerInner) -> Option<Ordering> {
 		self.0.partial_cmp(rhs)
 	}
 }
@@ -87,8 +88,10 @@ pub enum IntegerError {
 pub enum ZeroDivisionKind {
 	/// A `/` by zero occurred.
 	Divide,
+
 	/// A `%` by zero occurred.
 	Remainder,
+
 	/// A `^` with the first arg as 0 and the second is a negative number.
 	Power,
 }
@@ -99,7 +102,7 @@ impl Display for ZeroDivisionKind {
 		match self {
 			Self::Divide => f.write_str("division by zero"),
 			Self::Remainder => f.write_str("remainder by zero"),
-			Self::Power => f.write_str("0 exponentiated by a negative power"),
+			Self::Power => f.write_str("0 raised to a negative power"),
 		}
 	}
 }
@@ -135,6 +138,7 @@ impl Integer {
 	#[must_use]
 	#[doc(hidden)]
 	pub const fn new_unvalidated_unchecked(int: IntegerInner) -> Self {
+		// TODO: why does this function exist?
 		Self(int)
 	}
 
@@ -192,22 +196,18 @@ impl Integer {
 	#[cfg_attr(not(feature = "compliance"), inline)]
 	pub fn negate(self, opts: &Options) -> Result<Self, IntegerError> {
 		#[cfg(feature = "compliance")]
-		{
-			match () {
-				#[cfg(feature = "compliance")]
-				_ if opts.compliance.check_overflow => self.0.checked_neg(),
-				_ => Some(self.0.wrapping_neg()),
-			}
-			.and_then(|int| Self::new(int, opts).ok())
-			.ok_or(IntegerError::MethodOverflow('~'))
+		if opts.compliance.check_overflow {
+			return self
+				.0
+				.checked_neg()
+				.and_then(|int| Self::new(int, opts).ok())
+				.ok_or(IntegerError::MethodOverflow('~'));
 		}
 
 		#[cfg(not(feature = "compliance"))]
-		{
-			let _ = opts;
+		let _ = opts;
 
-			Ok(Self::new_unvalidated_unchecked(self.0.wrapping_neg()))
-		}
+		Ok(Self::new_unvalidated_unchecked(self.0.wrapping_neg()))
 	}
 
 	fn binary_op<T>(
@@ -215,26 +215,20 @@ impl Integer {
 		rhs: T,
 		opts: &Options,
 		func: char,
-		#[allow(unused)] checked: fn(i64, T) -> Option<i64>,
+		checked: fn(i64, T) -> Option<i64>,
 		wrapping: fn(i64, T) -> i64,
 	) -> Result<Self, IntegerError> {
 		#[cfg(feature = "compliance")]
-		{
-			match () {
-				#[cfg(feature = "compliance")]
-				_ if opts.compliance.check_overflow => checked(self.0, rhs),
-				_ => Some(wrapping(self.0, rhs)),
-			}
-			.and_then(|int| Self::new(int, opts).ok())
-			.ok_or(IntegerError::MethodOverflow(func))
+		if opts.compliance.check_overflow {
+			return checked(self.0, rhs)
+				.and_then(|int| Self::new(int, opts).ok())
+				.ok_or(IntegerError::MethodOverflow(func));
 		}
 
 		#[cfg(not(feature = "compliance"))]
-		{
-			let _ = (opts, func);
+		let _ = (opts, func, checked);
 
-			Ok(Self::new_unvalidated_unchecked(wrapping(self.0, rhs)))
-		}
+		Ok(Self::new_unvalidated_unchecked(wrapping(self.0, rhs)))
 	}
 
 	/// Adds `augend` to `self`, wrapping unless `opts.compliance.check_overflow` is on.
@@ -320,8 +314,6 @@ impl Integer {
 	///
 	/// If `opts.compliance.check_overflow` is on, overflows yield [`IntegerError::MethodOverflow`].
 	pub fn power(self, exponent: Self, opts: &Options) -> Result<Self, IntegerError> {
-		use std::cmp::Ordering;
-
 		// We do different things based on the exponent
 		match exponent.cmp(&Self::ZERO) {
 			Ordering::Less => match self.0 {
@@ -363,8 +355,6 @@ impl Integer {
 	/// Gets the amount of digits in `self`.
 	#[must_use]
 	pub fn number_of_digits(self) -> usize {
-		use std::cmp::Ordering;
-
 		match self.cmp(&Self::ZERO) {
 			Ordering::Greater => self.0.ilog10() as usize + 1,
 			Ordering::Equal => 1,
@@ -467,7 +457,7 @@ impl ToBoolean for Integer {
 }
 
 impl<'gc> ToKnString<'gc> for Integer {
-	/// Returns whether `self` is nonzero.
+	/// Returns `self` converted to a base-10 [`KnString`].
 	#[inline]
 	fn to_knstring(&self, env: &mut Environment<'gc>) -> crate::Result<GcRoot<'gc, KnString<'gc>>> {
 		// COMPLIANCE: `Integer#to_string` yields just an optional leading `-` followed by digits,
@@ -478,6 +468,7 @@ impl<'gc> ToKnString<'gc> for Integer {
 }
 
 impl<'gc> ToList<'gc> for Integer {
+	/// Returns a list of digits
 	fn to_list(&self, env: &mut Environment<'gc>) -> crate::Result<GcRoot<'gc, List<'gc>>> {
 		#[cfg(all(feature = "compliance", not(feature = "knight_2_0_1")))]
 		if env.opts().compliance.strict_conversions && *self < 0 {

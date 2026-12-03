@@ -77,11 +77,9 @@ impl<'src, 'path, 'gc> Compiler<'src, 'path, 'gc> {
 				let mut variables = IndexSet::new();
 
 				// Always add `_argv` in so that in `vm` we can always `set_variable` and not have UB
-				// if the user didn't make  acompiler with argv
+				// if the user didn't make a compiler with argv
 				#[cfg(feature = "extensions")]
-				variables.insert(VariableName::new_unvalidated(
-					crate::strings::KnStr::new_unvalidated("_argv"),
-				));
+				variables.insert(VariableName::VAR_ARGV);
 
 				variables
 			},

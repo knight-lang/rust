@@ -7,7 +7,7 @@ pub struct KnStrRef<'a>(RcOrRef<'a, KnStr>);
 impl Default for KnStrRef<'_> {
 	#[inline]
 	fn default() -> Self {
-		<&KnStr>::default().into()
+		Self(RcOrRef::new_ref(KnStr::new_unvalidated("")))
 	}
 }
 

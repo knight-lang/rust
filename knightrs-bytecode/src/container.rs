@@ -26,6 +26,12 @@ enum RcOrRefInner<'a, T: ?Sized> {
 	Rc(RefCount<T>),
 }
 
+impl<'a, T: ?Sized> RcOrRef<'a, T> {
+	pub const fn new_ref(r: &'a T) -> Self {
+		Self(RcOrRefInner::Ref(r))
+	}
+}
+
 impl<T: ?Sized> Clone for RcOrRef<'_, T> {
 	fn clone(&self) -> Self {
 		match &self.0 {
