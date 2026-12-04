@@ -1,5 +1,10 @@
 #![allow(clippy::struct_excessive_bools, reason = "the structs here are not state machines")]
 
+#[cfg(feature = "older_knight_versions")]
+mod version;
+#[cfg(feature = "older_knight_versions")]
+pub use self::version::Version;
+
 use crate::strings::Encoding;
 
 #[derive(Default, Clone)]
@@ -23,6 +28,9 @@ pub struct Options {
 
 	#[cfg(feature = "check-parens")]
 	pub check_parens: bool, // TODO: also make this strict compliance
+
+	#[cfg(feature = "older_knight_versions")]
+	pub version: Version,
 }
 
 #[derive(Default, Clone)]

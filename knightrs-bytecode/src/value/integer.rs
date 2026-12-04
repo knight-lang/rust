@@ -470,8 +470,17 @@ impl<'gc> ToKnString<'gc> for Integer {
 impl<'gc> ToList<'gc> for Integer {
 	/// Returns a list of digits
 	fn to_list(&self, env: &mut Environment<'gc>) -> crate::Result<GcRoot<'gc, List<'gc>>> {
-		#[cfg(all(feature = "compliance", not(feature = "knight_2_0_1")))]
-		if env.opts().compliance.strict_conversions && *self < 0 {
+		let knight_2_0_1 = cfg_select! {
+			feature = "older_knight_versions" => env.opts().version == crate::options::Version::V2_0_1,
+			_ => false
+		};
+
+		let strict_conversions = cfg_select! {
+			feature = "compliance" => env.opts().compliance.strict_conversions,
+			_ => false,
+		};
+
+		if *self < 0 && (strict_conversions && !knight_2_0_1) {
 			return Err(crate::Error::DomainError("negative integer for to list encountered"));
 		}
 

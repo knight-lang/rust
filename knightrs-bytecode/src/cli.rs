@@ -23,6 +23,14 @@ struct Cli {
 	// .next_help_heading(heading)
 
 	/***************************************************************************
+	 *                                  Misc                                   *
+	 ***************************************************************************/
+	/// The version of Knight to emulate
+	#[arg(long)]
+	#[cfg(feature = "older_knight_versions")]
+	knight_version: knightrs_bytecode::options::Version,
+
+	/***************************************************************************
 	 *                                Debugger                                 *
 	 ***************************************************************************/
 	/// Enable all debugger features
@@ -406,6 +414,11 @@ impl Cli {
 					)*
 				}
 			};
+		}
+
+		#[cfg(feature = "older_knight_versions")]
+		{
+			opts.version = self.knight_version;
 		}
 
 		check_option! {

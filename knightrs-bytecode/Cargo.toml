@@ -76,8 +76,8 @@ check-variables = [] # Compile in checks to see if variables are null or not.
 # for these parens can be compiled out, as no valid Knight programs will ever run into this.
 check-parens = []
 
-# Add support for older the Knight version, Knight 2.0.1
-knight_2_0_1 = []
+# Add support for older Knight versions. Right now, it's just Knight 2.0.1
+older_knight_versions = []
 
 # TODO options
 custom-types = ["extensions"] # TODO: support custom types

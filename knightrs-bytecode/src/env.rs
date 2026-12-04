@@ -49,7 +49,10 @@ impl<'gc> Environment<'gc> {
 			line.pop();
 		}
 
-		if cfg!(feature = "knight_2_0_1") {
+		if cfg_select! {
+			feature = "older_knight_versions" => self.opts.version == crate::options::Version::V2_0_1,
+			_ => false
+		} {
 			while line.ends_with('\r') {
 				line.pop();
 			}
