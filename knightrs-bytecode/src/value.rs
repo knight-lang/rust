@@ -308,31 +308,32 @@ impl<'gc> Value<'gc> {
 
 		if self.is_null() {
 			write!(env.output(), "null")
-		} else if let Some(b) = self.as_boolean() {
-			write!(env.output(), "{b}")
-		} else if let Some(i) = self.as_integer() {
-			write!(env.output(), "{i}")
-		} else if let Some(s) = self.as_knstring() {
-			write!(env.output(), "{:?}", s.as_str())
-		} else if let Some(l) = self.as_list() {
-			write!(env.output(), "[").map_err(|err| Error::IoError { func: "OUTPUT", err })?;
-			for (idx, arg) in l.iter().enumerate() {
+		} else if let Some(bool) = self.as_boolean() {
+			write!(env.output(), "{bool}")
+		} else if let Some(int) = self.as_integer() {
+			write!(env.output(), "{int}")
+		} else if let Some(string) = self.as_knstring() {
+			write!(env.output(), "{:?}", string.as_str())
+		} else if let Some(list) = self.as_list() {
+			write!(env.output(), "[").map_err(|err| Error::IoError { func: "DUMP", err })?;
+			for (idx, arg) in list.iter().enumerate() {
 				if idx != 0 {
-					write!(env.output(), ", ").map_err(|err| Error::IoError { func: "OUTPUT", err })?;
+					write!(env.output(), ", ").map_err(|err| Error::IoError { func: "DUMP", err })?;
 				}
 				arg.kn_dump(env)?;
 			}
 			write!(env.output(), "]")
-		} else {
-			#[cfg(feature = "compliance")]
-			if env.opts().compliance.strict_blocks && self.as_block().is_some() {
-				return write!(env.output(), "{:?}", self.as_block().unwrap())
-					.map_err(|err| Error::IoError { func: "OUTPUT", err });
+		} else if let Some(b) = self.as_block() && {
+			cfg_select! {
+				feature = "compliance" => !env.opts().compliance.strict_blocks,
+				_ => true
 			}
-
+		} {
+			write!(env.output(), "{b:?}")
+		} else {
 			return Err(Error::TypeError { type_name: self.type_name(), function: "DUMP" });
 		}
-		.map_err(|err| Error::IoError { func: "OUTPUT", err })
+		.map_err(|err| Error::IoError { func: "DUMP", err })
 	}
 
 	#[inline] // CHECKME: is this optimization worth it?
