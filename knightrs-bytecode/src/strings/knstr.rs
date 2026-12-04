@@ -52,21 +52,14 @@ impl KnStr {
 	/// Creates a new [`KnStr`] without doing any forms of validation.
 	///
 	/// # Compliance
-	/// The `source` that's passed in should be a valid Knight string under all compliance features.
-	/// More specifically, that means that its length must never be more than [`COMPLIANCE_MAX_LEN`],
-	/// and that [`Encoding::Knight::validate`] should pass for it.
+	/// The `source` that's passed in should be valid in whatever [`Encoding`](super::Encoding) is
+	/// being used (cf [`Encoding::validate`](super::Encoding::validate).
 	///
-	/// [`COMPLIANCE_MAX_LEN`]: Self::COMPLIANCE_MAX_LEN
-	/// [`Encoding::Knight::validate`]: super::Encoding::Knight::validate
+	/// Additionally, its length must not exceed [`COMPLIANCE_MAX_LEN`](Self::COMPLIANCE_MAX_LEN)
+	/// if the program is checking for compliance max length.
 	#[inline]
 	#[must_use]
 	pub const fn new_unvalidated(source: &str) -> &Self {
-		#[cfg(feature = "compliance")] // Only enable debug checks in compliance mode
-		{
-			debug_assert!(source.len() <= Self::COMPLIANCE_MAX_LEN);
-			debug_assert!(super::Encoding::Knight.validate(source).is_ok());
-		}
-
 		// SAFETY: `KnStr`s are `#[repr(transparent)]` around `str`s
 		unsafe { &*(source as *const str as *const Self) }
 	}
@@ -83,8 +76,6 @@ impl KnStr {
 	/// The `opts.encoding` also validates the source.
 	#[cfg_attr(not(feature = "compliance"), inline)] // inline when we don't have compliance checks.
 	pub fn new<'a>(source: &'a str, opts: &Options) -> Result<&'a Self, StringError> {
-		// TODO: Combine with new_validate_length ?
-
 		#[cfg(feature = "compliance")]
 		{
 			if opts.compliance.check_container_length && Self::COMPLIANCE_MAX_LEN < source.len() {

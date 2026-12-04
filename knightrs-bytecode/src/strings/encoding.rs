@@ -5,6 +5,7 @@ use std::fmt::{self, Display, Formatter};
 /// Note that the `compliance` feature needs to be enabled to use anything other than
 /// [`Encoding::Utf8`].
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
 pub enum Encoding {
 	/// All UTF-8 strings are valid, i.e. any `str` is a valid Knight string.
 	#[cfg_attr(not(feature = "compliance"), default)]

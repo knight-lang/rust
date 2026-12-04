@@ -26,9 +26,17 @@ struct Cli {
 	 *                                  Misc                                   *
 	 ***************************************************************************/
 	/// The version of Knight to emulate
-	#[arg(long)]
+	#[arg(long, value_enum, default_value_t)]
 	#[cfg(feature = "older_knight_versions")]
 	knight_version: knightrs_bytecode::options::Version,
+
+	/// The encoding to use
+	// It defaults to UTF8 normally, but when compliance is enabled it defaults
+	// to Knight. Only enabled when either extensions or compliance are set,
+	// as otherwise it just defaults to uf8.
+	#[cfg(any(feature = "extensions", feature = "compliance"))]
+	#[arg(long, value_enum, default_value_t)]
+	encoding: knightrs_bytecode::strings::Encoding,
 
 	/***************************************************************************
 	 *                                Debugger                                 *
@@ -419,6 +427,13 @@ impl Cli {
 		#[cfg(feature = "older_knight_versions")]
 		{
 			opts.version = self.knight_version;
+		}
+
+		#[cfg(any(feature = "extensions", feature = "compliance"))]
+		if self.strict_compliance {
+			opts.encoding = knightrs_bytecode::strings::Encoding::Knight;
+		} else {
+			opts.encoding = self.encoding;
 		}
 
 		check_option! {

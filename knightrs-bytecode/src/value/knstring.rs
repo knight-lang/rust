@@ -200,9 +200,7 @@ impl<'gc> KnString<'gc> {
 	/// Creates a new [`KnString`], without performing any compliance validations.
 	///
 	/// # Compliance
-	/// To ensure Knight spec compliance, callers to this function must ensure
-	/// that `source` is valid [`Encoding::Knight`](crate::strings::Encoding::Knight), and that
-	/// it isn't longer than [`KnStr::COMPLIANCE_MAX_LEN`].
+	/// See [`KnStr::new_unchecked`] for compliance concerns.
 	pub fn new_unvalidated(source: String, gc: &'gc Gc) -> GcRoot<'gc, Self> {
 		if source.is_empty() {
 			return GcRoot::new_unchecked(Self::default());
