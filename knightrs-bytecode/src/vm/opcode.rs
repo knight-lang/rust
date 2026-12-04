@@ -1,3 +1,11 @@
+// If it goes higher than this, we need to rework the structure of the opcode.
+const fn opcode(id: u8, arity: u8, takes_offset: bool) -> u8 {
+	assert!(arity as usize <= 0b111, "7 is max arity that can be taken");
+	assert!(id <= 0b11111, "too many IDs of a given arity will clobber stuff");
+
+	(arity << 5) | (id << 1) | (takes_offset as u8)
+}
+
 /// Opcodes represent different instructions that the [`Vm`](crate::vm::Vm) understands.
 // Implementation note: They're intentionally constructed in a special way, so as to make accessing
 // information like their arity super easy. More precisely, they're structured like:
@@ -23,10 +31,12 @@ pub enum Opcode {
 	AssignDynamic = opcode(7, 0, true), // offset is the type to use
 
 	// Arity 0
-	Prompt = opcode(1, 0, false),
-	Random = opcode(2, 0, false),
-	Dup    = opcode(3, 0, false), // doesnt have an arity cause that pops
-	Dump   = opcode(5, 0, false), // special-cased in `function.rs` so it doesn't pop.
+	Prompt     = opcode(1, 0, false),
+	Random     = opcode(2, 0, false),
+	Dup        = opcode(3, 0, false), // doesnt have an arity cause that pops
+	Dump       = opcode(5, 0, false), // special-cased in `function.rs` so it doesn't pop.
+	#[cfg(all(feature = "extensions", feature = "stacktrace"))]
+	StackTrace = opcode(6, 0, false),
 
 	// Arity 1
 	#[cfg(feature = "stacktrace")]
@@ -83,14 +93,6 @@ pub enum DynamicAssignment {
 	System,
 }
 
-// If it goes higher than this, we need to rework the structure of the opcode.
-const fn opcode(id: u8, arity: u8, takes_offset: bool) -> u8 {
-	assert!(arity as usize <= 0b111, "7 is max arity that can be taken");
-	assert!(id <= 0b11111, "too many IDs of a given arity will clobber stuff");
-
-	(arity << 5) | (id << 1) | (takes_offset as u8)
-}
-
 impl Opcode {
 	// TODO: check for things
 	pub const MAX_ARITY: usize = 4;
@@ -131,6 +133,10 @@ impl Opcode {
 				|| byte == Self::Random as u8
 				|| byte == Self::Dup as u8
 				|| byte == Self::Return as u8
+				|| cfg_select! {
+					all(feature = "extensions", feature = "stacktrace") => byte == Self::StackTrace as u8,
+					_ => false
+				}
 
 			// Arity 1
 				|| byte == Self::Call as u8
@@ -145,17 +151,16 @@ impl Opcode {
 				|| byte == Self::Head as u8
 				|| byte == Self::Tail as u8
 				|| byte == Self::Pop as u8
-				|| {
-					#[cfg(feature = "extensions")] {
-						   byte == Self::Eval as u8
-						|| byte == Self::Value as u8
-						|| byte == Self::System as u8
-						|| byte == Self::SetDynamicVar as u8
-						|| byte == Self::AssignDynamic as u8
+				|| cfg_select! {
+						feature = "extensions" => {
+							   byte == Self::Eval as u8
+							|| byte == Self::Value as u8
+							|| byte == Self::System as u8
+							|| byte == Self::SetDynamicVar as u8
+							|| byte == Self::AssignDynamic as u8
+						},
+						_ => false
 					}
-					#[cfg(not(feature = "extensions"))]
-					{ false }
-				}
 
 			// Arity 2
 				|| byte == Self::Add as u8

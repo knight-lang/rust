@@ -394,6 +394,15 @@ impl Function {
 					}
 					Ok(true)
 				}
+				#[cfg(all(feature = "extensions", feature = "stacktrace"))]
+				// TODO: Find better extension
+				"STACKTRACE" if parser.opts().extensions.syntax.control_flow => {
+					// SAFETY: StackTrace doesn't take an offset.
+					unsafe {
+						parser.compiler.opcode_without_offset(Opcode::StackTrace);
+					}
+					Ok(true)
+				}
 				_ => Err(ParseErrorKind::UnknownExtensionFunction(full_name.to_string()).error(start)),
 			},
 			_ => Err(ParseErrorKind::UnknownTokenStart(fn_name).error(start)),

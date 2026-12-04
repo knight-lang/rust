@@ -381,6 +381,19 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 				// its arity is 0
 				Opcode::Dump => unsafe { last!() }.kn_dump(self.env)?,
 
+				#[cfg(all(feature = "extensions", feature = "stacktrace"))]
+				Opcode::StackTrace => {
+					let stacktrace = crate::value::KnString::new(
+						self.stacktrace().to_string(),
+						self.env.opts(),
+						self.env.gc(),
+					)?;
+
+					unsafe {
+						stacktrace.with_inner(|inner| self.stack.push(inner.into()));
+					}
+				}
+
 				// Arity 1
 				#[cfg(feature = "stacktrace")]
 				Opcode::Return => return Ok(unsafe { arg![0] }),
