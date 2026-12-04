@@ -443,11 +443,11 @@ impl Cli {
 		}
 
 		check_option! {
-			feature = "check-parens", default = self.compliance || self.strict_compliance;
+			feature = "check-parens", default = true;
 			opts.check_parens = check_parens, no_check_parens;
 		}
 		check_option! {
-			feature = "check-variables", default = self.compliance || self.strict_compliance;
+			feature = "check-variables", default = true;
 			opts.check_variables = check_variables, no_check_variables;
 		}
 
