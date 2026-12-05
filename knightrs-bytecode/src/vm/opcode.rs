@@ -29,14 +29,14 @@ pub enum Opcode {
 	SetVarPop     = opcode(6, 1, true), // same as setvar but it pips
 	#[cfg(feature = "extensions")]
 	AssignDynamic = opcode(7, 0, true), // offset is the type to use
+	#[cfg(feature = "extensions")]
+	Interrupt     = opcode(8, 0, true), // offset is the interrupt code ot use
 
 	// Arity 0
 	Prompt     = opcode(1, 0, false),
 	Random     = opcode(2, 0, false),
 	Dup        = opcode(3, 0, false), // doesnt have an arity cause that pops
 	Dump       = opcode(5, 0, false), // special-cased in `function.rs` so it doesn't pop.
-	#[cfg(all(feature = "extensions", feature = "stacktrace"))]
-	StackTrace = opcode(6, 0, false),
 
 	// Arity 1
 	#[cfg(feature = "stacktrace")]
@@ -93,6 +93,14 @@ pub enum DynamicAssignment {
 	System,
 }
 
+#[cfg(feature = "extensions")]
+#[repr(usize)]
+#[non_exhaustive]
+pub enum Interrupt {
+	Stacktrace,
+	Sort,
+}
+
 impl Opcode {
 	// TODO: check for things
 	pub const MAX_ARITY: usize = 4;
@@ -133,10 +141,6 @@ impl Opcode {
 				|| byte == Self::Random as u8
 				|| byte == Self::Dup as u8
 				|| byte == Self::Return as u8
-				|| cfg_select! {
-					all(feature = "extensions", feature = "stacktrace") => byte == Self::StackTrace as u8,
-					_ => false
-				}
 
 			// Arity 1
 				|| byte == Self::Call as u8
@@ -158,6 +162,7 @@ impl Opcode {
 							|| byte == Self::System as u8
 							|| byte == Self::SetDynamicVar as u8
 							|| byte == Self::AssignDynamic as u8
+							|| byte == Self::Interrupt as u8
 						},
 						_ => false
 					}
@@ -183,5 +188,21 @@ impl Opcode {
 		// SAFETY: `Opcode` is `#[repr(u8)]`, and the caller ensures that `byte` is actually a valid
 		// opcode, so this transmutation is safe.
 		unsafe { std::mem::transmute::<u8, Opcode>(byte) }
+	}
+}
+
+impl Interrupt {
+	/// Returns the [`Interrupt`] from the `usize`, without checking to see if it's valid.
+	///
+	/// # Safety
+	/// The caller must ensure that `interrupt` corresponds to a valid [`Interrupt`] representation.
+	#[cfg_attr(not(debug_assertions), inline)]
+	#[must_use]
+	pub unsafe fn from_usize_unchecked(interrupt: usize) -> Self {
+		debug_assert!(interrupt == Self::Stacktrace as usize || interrupt == Self::Sort as usize);
+
+		// SAFETY: `Interrupt` is `#[repr(usize)]`, and the caller ensures that `interrupt` is
+		// actually a valid opcode, so this transmutation is safe.
+		unsafe { std::mem::transmute::<usize, Interrupt>(interrupt) }
 	}
 }

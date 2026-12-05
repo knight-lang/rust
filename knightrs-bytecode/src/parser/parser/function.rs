@@ -8,7 +8,7 @@ use super::SourceLocation;
 #[cfg(feature = "extensions")]
 use crate::value::KnString;
 #[cfg(feature = "extensions")]
-use crate::vm::opcode::DynamicAssignment;
+use crate::vm::opcode::{DynamicAssignment, Interrupt};
 
 pub struct Function;
 
@@ -394,12 +394,18 @@ impl Function {
 					}
 					Ok(true)
 				}
-				#[cfg(all(feature = "extensions", feature = "stacktrace"))]
-				// TODO: Find better extension
-				"STACKTRACE" if parser.opts().extensions.syntax.control_flow => {
-					// SAFETY: StackTrace doesn't take an offset.
+				#[cfg(feature = "stacktrace")]
+				"STACKTRACE" if parser.opts().extensions.functions.xstacktrace => {
+					// SAFETY: opcode takes offsets, and they are the list
 					unsafe {
-						parser.compiler.opcode_without_offset(Opcode::StackTrace);
+						parser.compiler.opcode_with_offset(Opcode::Interrupt, Interrupt::Stacktrace as _);
+					}
+					Ok(true)
+				}
+				"SORT" if parser.opts().extensions.functions.xsort => {
+					parse_argument(parser, &start, 'X', 1)?; // TODO: `X` sucks here.
+					unsafe {
+						parser.compiler.opcode_with_offset(Opcode::Interrupt, Interrupt::Sort as _);
 					}
 					Ok(true)
 				}

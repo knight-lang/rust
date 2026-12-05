@@ -4,9 +4,6 @@
 #![warn(unsafe_op_in_unsafe_fn)]
 
 #[macro_use]
-extern crate cfg_if;
-
-#[macro_use]
 extern crate thiserror;
 
 extern crate static_assertions as sa;

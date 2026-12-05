@@ -448,7 +448,7 @@ impl<'gc> Value<'gc> {
 		env: &mut Environment<'gc>,
 	) -> crate::Result<()> {
 		#[cfg(feature = "extensions")]
-		if env.opts().extensions.breaking.negate_reverses_collections {
+		if env.opts().extensions.breaking.negate_reverses_collections && self.as_list().is_some() {
 			todo!();
 		}
 

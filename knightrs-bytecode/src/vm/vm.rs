@@ -1,4 +1,6 @@
 use crate::gc::GarbageCollected;
+#[cfg(feature = "extensions")]
+use crate::vm::opcode::Interrupt;
 use std::cmp::Ordering;
 
 #[cfg(any(feature = "stacktrace", feature = "extensions"))]
@@ -363,6 +365,9 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 					self.stack.push(value);
 				}
 
+				#[cfg(feature = "extensions")]
+				Opcode::Interrupt => unsafe { self.handle_interrupt(Interrupt::from_usize_unchecked(offset))? },
+
 				Opcode::SetVarPop => todo!(), //self.variables[offset] = unsafe{arg![0]}.clone(),
 
 				// Arity 0
@@ -380,19 +385,6 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 				// SAFETY: `function.rs` special-cases `DUMP` to ensure it has something, even tho
 				// its arity is 0
 				Opcode::Dump => unsafe { last!() }.kn_dump(self.env)?,
-
-				#[cfg(all(feature = "extensions", feature = "stacktrace"))]
-				Opcode::StackTrace => {
-					let stacktrace = crate::value::KnString::new(
-						self.stacktrace().to_string(),
-						self.env.opts(),
-						self.env.gc(),
-					)?;
-
-					unsafe {
-						stacktrace.with_inner(|inner| self.stack.push(inner.into()));
-					}
-				}
 
 				// Arity 1
 				#[cfg(feature = "stacktrace")]
@@ -717,5 +709,40 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 		let value = Some(value);
 
 		*unsafe { self.variables.get_unchecked_mut(offset) } = value;
+	}
+
+	#[cfg(feature = "extensions")]
+	// SAFETY: The caller must ensure that the stack is properly setup for the interrupt that's being
+	// passed.
+	unsafe fn handle_interrupt(
+		&mut self,
+		interrupt: crate::vm::opcode::Interrupt,
+	) -> crate::Result<()> {
+		use crate::vm::opcode::Interrupt;
+
+		match interrupt {
+			Interrupt::Stacktrace => {
+				let stacktrace = crate::value::KnString::new(
+					self.stacktrace().to_string(),
+					self.env.opts(),
+					self.env.gc(),
+				)?;
+
+				unsafe {
+					stacktrace.with_inner(|inner| self.stack.push(inner.into()));
+				}
+
+				Ok(())
+			}
+			Interrupt::Sort => {
+				// SAFETY: caller guarantees that the stack has at least one element for this
+				let arg = unsafe {
+					debug_assert_ne!(self.stack.len(), 0);
+					*self.stack.last().unwrap_unchecked()
+				};
+
+				todo!("{:?}", arg)
+			}
+		}
 	}
 }

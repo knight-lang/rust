@@ -264,11 +264,23 @@ struct Cli {
 	#[arg(long, hide_short_help = true)]
 	no_ext_fn_value: bool,
 
-	/// Enable the ` function.
+	/// Enable the `` ` `` function.
 	#[arg(long, hide_short_help = true, overrides_with = "no_ext_fn_system")]
 	ext_fn_system: bool,
 	#[arg(long, hide_short_help = true)]
 	no_ext_fn_system: bool,
+
+	/// Enable the `XSTACKTRACE` function.
+	#[arg(long, hide_short_help = true, overrides_with = "no_ext_fn_xstacktrace")]
+	ext_fn_xstacktrace: bool,
+	#[arg(long, hide_short_help = true)]
+	no_ext_fn_xstacktrace: bool,
+
+	/// Enable the `XSORT` function.
+	#[arg(long, hide_short_help = true, overrides_with = "no_ext_fn_xsort")]
+	ext_fn_xsort: bool,
+	#[arg(long, hide_short_help = true)]
+	no_ext_fn_xsort: bool,
 
 	/// Add support for the `_argv` variable, which is additional arguments on the cli.
 	#[arg(long, hide_short_help = true, overrides_with = "no_ext_argv")]
@@ -489,6 +501,8 @@ impl Cli {
 				opts.extensions.functions.eval = ext_fn_eval, no_ext_fn_eval;
 				opts.extensions.functions.value = ext_fn_value, no_ext_fn_value;
 				opts.extensions.functions.system = ext_fn_system, no_ext_fn_system;
+				opts.extensions.functions.xstacktrace = ext_fn_xstacktrace, no_ext_fn_xstacktrace;
+				opts.extensions.functions.xsort = ext_fn_xsort, no_ext_fn_xsort;
 				opts.extensions.argv = ext_argv, no_ext_argv;
 
 				// opts.extensions.breaking = ext_breaking_changes, no_ext_breaking_changes;

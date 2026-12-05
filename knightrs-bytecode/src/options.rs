@@ -150,60 +150,69 @@ pub struct Compliance {
 	pub disable_all_extensions: bool,
 }
 
-cfg_if! {
-if #[cfg(feature = "extensions")] {
-	#[derive(Default, Clone)]
-	pub struct Extensions {
-		pub builtin_fns: BuiltinFns,
-		pub syntax: Syntax,
-		pub types: Types,
-		pub breaking: BreakingChanges,
-		pub functions: Functions,
-		pub negative_indexing: bool,
-		pub argv: bool,
-	}
+#[cfg(feature = "extensions")]
+#[derive(Default, Clone)]
+pub struct Extensions {
+	pub builtin_fns: BuiltinFns,
+	pub syntax: Syntax,
+	pub types: Types,
+	pub breaking: BreakingChanges,
+	pub functions: Functions,
+	pub negative_indexing: bool,
+	pub argv: bool,
+}
 
-	#[derive(Default, Clone)]
-	pub struct Types {
-		pub floats: bool, // not working, potential future idea.
-		pub hashmaps: bool, // not working, potential future idea.
-		pub classes: bool, // not working, potential future idea.
-	}
+#[cfg(feature = "extensions")]
+#[derive(Default, Clone)]
+pub struct Types {
+	pub floats: bool,   // not working, potential future idea.
+	pub hashmaps: bool, // not working, potential future idea.
+	pub classes: bool,  // not working, potential future idea.
+}
 
-	#[derive(Default, Clone)]
-	pub struct Functions {
-		/// Enables the `EVAL` extension
-		pub eval: bool,
+#[cfg(feature = "extensions")]
+#[derive(Default, Clone)]
+pub struct Functions {
+	/// Enables the `EVAL` extension
+	pub eval: bool,
 
-		/// Enables the `VALUE` extension
-		pub value: bool,
+	/// Enables the `VALUE` extension
+	pub value: bool,
 
-		/// Enables the `` ` `` extension
-		pub system: bool,
-	}
+	/// Enables the `` ` `` extension
+	pub system: bool,
 
-	#[derive(Default, Clone)]
-	pub struct BreakingChanges {
-		pub negate_reverses_collections: bool, // not working, potential future idea.
-		pub random_can_be_negative: bool,
-	}
+	/// Enables the `` XSTACKTRACE `` extension
+	pub xstacktrace: bool,
 
-	#[derive(Default, Clone)]
-	pub struct Syntax {
-		pub list_literals: bool, // not working
-		pub string_interpolation: bool, // not working
-		pub control_flow: bool, // XBREAK, XCONTINUE, XRETURN : partially working
-	}
+	/// Enables the `` XSORT `` extension
+	pub xsort: bool,
+}
 
-	#[derive(Default, Clone)]
-	pub struct BuiltinFns {
-		pub boolean: bool,
-		pub string: bool,
-		pub list: bool,
-		pub integer: bool,
-		pub null: bool,
+#[cfg(feature = "extensions")]
+#[derive(Default, Clone)]
+pub struct BreakingChanges {
+	pub negate_reverses_collections: bool, // not working, potential future idea.
+	pub random_can_be_negative: bool,
+}
 
-		pub assign_to_strings: bool,
-		pub assign_to_random: bool,
-	}
-}}
+#[cfg(feature = "extensions")]
+#[derive(Default, Clone)]
+pub struct Syntax {
+	pub list_literals: bool,        // not working
+	pub string_interpolation: bool, // not working
+	pub control_flow: bool,         // XBREAK, XCONTINUE, XRETURN : partially working
+}
+
+#[cfg(feature = "extensions")]
+#[derive(Default, Clone)]
+pub struct BuiltinFns {
+	pub boolean: bool,
+	pub string: bool,
+	pub list: bool,
+	pub integer: bool,
+	pub null: bool,
+
+	pub assign_to_strings: bool,
+	pub assign_to_random: bool,
+}
