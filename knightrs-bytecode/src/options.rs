@@ -37,6 +37,8 @@ pub struct Options {
 #[cfg(feature = "debugger")]
 pub struct Debugger {
 	pub stacktrace: bool,
+	pub print_each_line: bool,
+	pub print_opcodes: bool,
 }
 
 #[derive(Default, Clone)]

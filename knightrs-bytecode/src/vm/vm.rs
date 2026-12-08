@@ -237,8 +237,15 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 		loop {
 			// SAFETY: all programs are well-formed, so we know the current index is in bounds.
 			let (opcode, offset) = unsafe { self.program.opcode_at(self.current_index) };
-			// println!("[{:3?}:{opcode:08?}] {:?} ({:?})", self.current_index, offset, self.stack);
-			// println!("{opcode:?}");
+
+			#[cfg(feature = "debugger")]
+			if self.env.opts().debugger.print_opcodes {
+				println!("[{:3?}:{opcode:08?}] {:?} ({:?})", self.current_index, offset, self.stack);
+			}
+
+			#[cfg(feature = "debugger")]
+			let sl = self.program.source_location_at(self.current_index);
+
 			self.current_index += 1;
 
 			// Pop the arguments off the stack. The remaining arguments are in `spare_capacity_mut`.
@@ -247,6 +254,16 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 			debug_assert!(opcode.arity() <= self.stack.len());
 			unsafe { self.stack.set_len(self.stack.len() - opcode.arity()) };
 			let args = self.stack.spare_capacity_mut();
+
+			macro_rules! dprint {
+				($fmt:expr $(, $arg:expr)*) => {
+					#[cfg(feature = "debugger")]
+					if self.env.opts().debugger.print_each_line {
+						eprint!("+ {sl}: ");
+						eprintln!($fmt $(, $arg)*);
+					}
+				};
+			}
 
 			// Get the last argument on the stack. Requires an `unsafe` block in case the stack is
 			// empty for some reason.
@@ -298,18 +315,28 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 				// Builtins
 
 				// No need for a "target", as `self.program` is always GC'd.
-				Opcode::PushConstant => self.stack.push(unsafe { self.program.constant_at(offset) }),
+				Opcode::PushConstant => {
+					let constant = unsafe { self.program.constant_at(offset) };
+					dprint!("{constant:?}");
+					self.stack.push(constant);
+				}
 
 				// SAFETY: program is well-defined, so jumps are always correct
 				Opcode::Jump => unsafe { self.jump_to(offset) },
 				Opcode::JumpIfTrue => {
-					if unsafe { arg![0] }.to_boolean(self.env)? {
+					let arg = unsafe { arg![0] };
+					dprint!("JUMP_IF_TRUE: {arg:?}");
+
+					if arg.to_boolean(self.env)? {
 						// SAFETY: program is well-defined, so jumps are always correct
 						unsafe { self.jump_to(offset) };
 					}
 				}
 				Opcode::JumpIfFalse => {
-					if !unsafe { arg![0] }.to_boolean(self.env)? {
+					let arg = unsafe { arg![0] };
+					dprint!("JUMP_IF_FALSE: {arg:?}");
+
+					if !arg.to_boolean(self.env)? {
 						// SAFETY: program is well-defined, so jumps are always correct
 						unsafe { self.jump_to(offset) }
 					}
@@ -317,6 +344,7 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 
 				Opcode::GetVar => {
 					let value = unsafe { self.get_variable(offset) }?;
+					dprint!("{} ({:?})", self.program.variable_name(offset), value);
 					// gotta push, in case the stack isn't large enough
 					self.stack.push(value);
 				}
@@ -325,6 +353,8 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 					// SAFETY: construction of `Program`s guarantee that `SetVar` always has at least one
 					// value on the stack (the value to assign)
 					let value = unsafe { last!() };
+
+					dprint!("= {} {:?}", self.program.variable_name(offset), value);
 
 					// SAFETY: construction of `Program`s guarantees that `SetVar` will have an offset,
 					// and that it's a a valid variable index.
@@ -339,6 +369,8 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 					let name = unsafe { arg![0] }.to_knstring(self.env)?;
 					let varname = VariableName::new(&name, self.env.opts())
 						.map_err(|err| crate::Error::Todo(err.to_string()))?;
+
+					dprint!("= {varname:?} {value:?}");
 
 					// If it already exists, then just use that
 					if let Some(index) = self.program.variable_index(&varname) {
@@ -373,18 +405,29 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 				// Arity 0
 				Opcode::Prompt => {
 					if let Some(prompted) = self.env.prompt()? {
+						dprint!("PROMPT => {prompted:?}");
 						unsafe { prompted.with_inner(|inner| self.stack.push(inner.into())) }
 					} else {
+						dprint!("PROMPT => {:?}", Value::NULL);
 						self.stack.push(Value::NULL);
 					}
 				}
-				Opcode::Random => self.stack.push(self.env.random()?.into()),
+				Opcode::Random => {
+					let rand = self.env.random()?.into();
+					dprint!("RANDOM => {rand:?}");
+
+					self.stack.push(rand)
+				}
 
 				Opcode::Dup => self.stack.push(unsafe { last!() }),
 
 				// SAFETY: `function.rs` special-cases `DUMP` to ensure it has something, even tho
 				// its arity is 0
-				Opcode::Dump => unsafe { last!() }.kn_dump(self.env)?,
+				Opcode::Dump => {
+					let last = unsafe { last!() };
+					dprint!("DUMP {last:?}");
+					last.kn_dump(self.env)?
+				}
 
 				// Arity 1
 				#[cfg(feature = "stacktrace")]
@@ -412,6 +455,8 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 
 				Opcode::Call => {
 					let arg = unsafe { arg![0] };
+
+					dprint!("CALL {arg:?}");
 
 					#[cfg(feature = "compliance")]
 					if self.env.opts().compliance.check_callstack_size {
@@ -451,6 +496,7 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 
 				Opcode::Quit => {
 					let status = unsafe { arg![0] }.to_integer(self.env)?;
+					dprint!("QUIT {status:?}");
 					self.env.quit(status)?;
 				}
 
@@ -458,6 +504,8 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 					use std::io::Write;
 					let kstring = unsafe { arg![0] }.to_knstring(self.env)?;
 					let strref = kstring.as_str();
+
+					dprint!("OUTPUT {strref:?}");
 
 					let mut output = self.env.output();
 
@@ -476,25 +524,33 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 					}
 				}
 				Opcode::Length => {
-					let value = unsafe { arg![0] }.kn_length(self.env)?.into();
+					let arg = unsafe { arg![0] };
+					dprint!("LENGTH {arg:?}");
+
+					let length = Value::from(arg.kn_length(self.env)?);
 					unsafe {
-						push_no_resize!(value);
+						push_no_resize!(length);
 					}
 				}
 				Opcode::Not => unsafe {
+					dprint!("! {:?}", arg![&0]);
+
 					// TODO: should `kn_not` even exist?
 					arg![0].kn_not(end!(), self.env)?;
 					self.stack.set_len(self.stack.len() + 1);
 				},
 				Opcode::Negate => unsafe {
+					dprint!("~ {:?}", arg![&0]);
 					arg![0].kn_negate(end!(), self.env)?;
 					self.stack.set_len(self.stack.len() + 1);
 				},
 				Opcode::Ascii => unsafe {
+					dprint!("ASCII {:?}", arg![&0]);
 					arg![0].kn_ascii(end!(), self.env)?;
 					self.stack.set_len(self.stack.len() + 1);
 				},
 				Opcode::Box => {
+					dprint!(", {:?}", unsafe { arg![&0] });
 					let boxed = List::boxed(unsafe { arg![0] }, self.env.gc());
 
 					unsafe {
@@ -503,10 +559,12 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 					}
 				}
 				Opcode::Head => unsafe {
+					dprint!("[ {:?}", arg![&0]);
 					arg![0].kn_head(end!(), self.env)?;
 					self.stack.set_len(self.stack.len() + 1);
 				},
 				Opcode::Tail => unsafe {
+					dprint!("] {:?}", arg![&0]);
 					arg![0].kn_tail(end!(), self.env)?;
 					self.stack.set_len(self.stack.len() + 1);
 				},
@@ -516,6 +574,8 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 					let (start, rest) = args.split_at_mut_unchecked(1);
 					let value = start.get_unchecked(0).assume_init_read(); // read it so we can target it with `kn_plus`
 					let rhs = rest.get_unchecked(0).assume_init_read();
+					dprint!("+ {value:?} {rhs:?}");
+
 					value.kn_plus(&rhs, start.get_unchecked_mut(0), self.env)?;
 					self.stack.set_len(self.stack.len() + 1);
 				},
@@ -523,6 +583,8 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 					let (start, rest) = args.split_at_mut_unchecked(1);
 					let value = start.get_unchecked(0).assume_init_read(); // read it so we can target it with `kn_plus`
 					let rhs = rest.get_unchecked(0).assume_init_read();
+					dprint!("- {value:?} {rhs:?}");
+
 					value.kn_minus(&rhs, start.get_unchecked_mut(0), self.env)?;
 					self.stack.set_len(self.stack.len() + 1);
 				},
@@ -530,6 +592,8 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 					let (start, rest) = args.split_at_mut_unchecked(1);
 					let value = start.get_unchecked(0).assume_init_read(); // read it so we can target it with `kn_plus`
 					let rhs = rest.get_unchecked(0).assume_init_read();
+					dprint!("* {value:?} {rhs:?}");
+
 					value.kn_asterisk(&rhs, start.get_unchecked_mut(0), self.env)?;
 					self.stack.set_len(self.stack.len() + 1);
 				},
@@ -537,6 +601,8 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 					let (start, rest) = args.split_at_mut_unchecked(1);
 					let value = start.get_unchecked(0).assume_init_read(); // read it so we can target it with `kn_plus`
 					let rhs = rest.get_unchecked(0).assume_init_read();
+					dprint!("/ {value:?} {rhs:?}");
+
 					value.kn_slash(&rhs, start.get_unchecked_mut(0), self.env)?;
 					self.stack.set_len(self.stack.len() + 1);
 				},
@@ -544,6 +610,8 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 					let (start, rest) = args.split_at_mut_unchecked(1);
 					let value = start.get_unchecked(0).assume_init_read(); // read it so we can target it with `kn_plus`
 					let rhs = rest.get_unchecked(0).assume_init_read();
+					dprint!("% {value:?} {rhs:?}");
+
 					value.kn_percent(&rhs, start.get_unchecked_mut(0), self.env)?;
 					self.stack.set_len(self.stack.len() + 1);
 				},
@@ -551,30 +619,40 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 					let (start, rest) = args.split_at_mut_unchecked(1);
 					let value = start.get_unchecked(0).assume_init_read(); // read it so we can target it with `kn_plus`
 					let rhs = rest.get_unchecked(0).assume_init_read();
+					dprint!("^ {value:?} {rhs:?}");
+
 					value.kn_caret(&rhs, start.get_unchecked_mut(0), self.env)?;
 					self.stack.set_len(self.stack.len() + 1);
 				},
 				Opcode::Lth => {
-					let value = (unsafe { arg![0] }.kn_compare(&unsafe { arg![1] }, "<", self.env)?
-						== Ordering::Less)
-						.into();
+					let value = unsafe { arg![0] };
+					let rhs = unsafe { arg![1] };
+					dprint!("< {value:?} {rhs:?}");
+
+					let lth = (value.kn_compare(&rhs, "<", self.env)? == Ordering::Less).into();
 					unsafe {
-						push_no_resize!(value);
+						push_no_resize!(lth);
 					}
 				}
 				Opcode::Gth => {
-					let value = (unsafe { arg![0] }.kn_compare(&unsafe { arg![1] }, ">", self.env)?
-						== Ordering::Greater)
-						.into();
+					let value = unsafe { arg![0] };
+					let rhs = unsafe { arg![1] };
+					dprint!("> {value:?} {rhs:?}");
+
+					let gth = (value.kn_compare(&rhs, ">", self.env)? == Ordering::Greater).into();
 					unsafe {
-						push_no_resize!(value);
+						push_no_resize!(gth);
 					}
 				}
 
 				Opcode::Eql => {
-					let value = (unsafe { arg![0] }.kn_equals(&unsafe { arg![1] }, self.env)?).into();
+					let value = unsafe { arg![0] };
+					let rhs = unsafe { arg![1] };
+					dprint!("? {value:?} {rhs:?}");
+
+					let eql = value.kn_equals(&rhs, self.env)?.into();
 					unsafe {
-						push_no_resize!(value);
+						push_no_resize!(eql);
 					}
 				}
 
@@ -583,6 +661,8 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 					let value = first.get_unchecked(0).assume_init_read(); // read it so we can target it with `kn_plus`
 					let start = rest.get_unchecked(0).assume_init_read();
 					let length = rest.get_unchecked(1).assume_init_read();
+					dprint!("GET {value:?} {start:?} {length:?}");
+
 					value.kn_get(&start, &length, first.get_unchecked_mut(0), self.env)?;
 					self.stack.set_len(self.stack.len() + 1);
 				},
@@ -593,6 +673,8 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 					let start = rest.get_unchecked(0).assume_init_read();
 					let length = rest.get_unchecked(1).assume_init_read();
 					let repl = rest.get_unchecked(2).assume_init_read();
+					dprint!("SET {value:?} {start:?} {length:?} {repl:?}");
+
 					value.kn_set(&start, &length, &repl, first.get_unchecked_mut(0), self.env)?;
 					self.stack.set_len(self.stack.len() + 1);
 				},
@@ -601,7 +683,9 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 				#[cfg(feature = "extensions")]
 				Opcode::AssignDynamic => match offset {
 					_ if offset == super::opcode::DynamicAssignment::Random as _ => {
-						let seed = unsafe { last!() }.to_integer(self.env)?;
+						let target = unsafe { last!() };
+						dprint!("= RANDOM {target:?}");
+						let seed = target.to_integer(self.env)?;
 						self.env.seed_random(seed);
 					}
 					_ => todo!("{:?}", offset),
@@ -626,7 +710,10 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 						Vm::new(&program, env).run_entire_program_without_argv()
 					}
 
-					let program = unsafe { arg![0] }.to_knstring(self.env)?;
+					let arg = unsafe { arg![0] };
+					dprint!("EVAL {arg:?}");
+
+					let program = arg.to_knstring(self.env)?;
 					let value = run_eval(&program, self.env)?;
 					unsafe {
 						push_no_resize!(value);
@@ -635,7 +722,10 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 
 				#[cfg(feature = "extensions")]
 				Opcode::System => {
-					let cmd = unsafe { arg![0] }.to_knstring(self.env)?;
+					let arg = unsafe { arg![0] };
+					dprint!("` {arg:?}");
+
+					let cmd = arg.to_knstring(self.env)?;
 					let stdout = self.env.system(&cmd)?;
 
 					// TODO: is this actually safe?
@@ -647,7 +737,10 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 
 				#[cfg(feature = "extensions")]
 				Opcode::Value => {
-					let variable_name = unsafe { arg![0] }.to_knstring(self.env)?;
+					let arg = unsafe { arg![0] };
+					dprint!("VALUE {arg:?}");
+
+					let variable_name = arg.to_knstring(self.env)?;
 
 					let varname = VariableName::new(&variable_name, self.env.opts())
 						.map_err(|err| crate::Error::Todo(err.to_string()))?;

@@ -69,6 +69,20 @@ struct Cli {
 	#[arg(long, hide_short_help = true)]
 	no_check_parens: bool,
 
+	/// Print out each line's location as it's executed.
+	#[arg(long, hide_short_help = true, overrides_with = "no_print_each_line")]
+	print_each_line: bool,
+	/// Undoes print_each_line
+	#[arg(long, hide_short_help = true)]
+	no_print_each_line: bool,
+
+	/// Print out each line's location as it's executed.
+	#[arg(long, hide_short_help = true, overrides_with = "no_print_opcodes")]
+	print_opcodes: bool,
+	/// Undoes no_print_opcodes
+	#[arg(long, hide_short_help = true)]
+	no_print_opcodes: bool,
+
 	/***************************************************************************
 	 *                               Compliance                                *
 	 ***************************************************************************/
@@ -452,6 +466,11 @@ impl Cli {
 			feature = "debugger", default = self.debugger;
 
 			opts.debugger.stacktrace = stacktrace, no_stacktrace;
+			opts.debugger.print_each_line = print_each_line, no_print_each_line;
+		}
+		check_option! {
+			feature = "debugger", default = false;
+			opts.debugger.print_opcodes = print_opcodes, no_print_opcodes;
 		}
 
 		check_option! {
