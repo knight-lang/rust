@@ -7,7 +7,7 @@ pub use self::version::Version;
 
 use crate::strings::Encoding;
 
-#[derive(Default, Clone)]
+#[derive(Debug, Default, Clone)]
 pub struct Options {
 	pub encoding: Encoding,
 
@@ -33,7 +33,7 @@ pub struct Options {
 	pub version: Version,
 }
 
-#[derive(Default, Clone)]
+#[derive(Debug, Default, Clone)]
 #[cfg(feature = "debugger")]
 pub struct Debugger {
 	pub stacktrace: bool,
@@ -41,7 +41,7 @@ pub struct Debugger {
 	pub print_opcodes: bool,
 }
 
-#[derive(Default, Clone)]
+#[derive(Debug, Default, Clone)]
 #[cfg(feature = "embedded")]
 pub struct Embedded {
 	pub dont_exit_when_quitting: bool,
@@ -50,7 +50,7 @@ pub struct Embedded {
 /// Options for additional compliance checking.
 ///
 /// If `feature = "compliance"` is not specified, all of these are disabled.
-#[derive(Default, Clone)]
+#[derive(Debug, Default, Clone)]
 #[cfg(feature = "compliance")]
 pub struct Compliance {
 	/// Ensure that [`KnString`] and [`List`]s have lengths no longer than [`i32::MAX`].
@@ -153,7 +153,7 @@ pub struct Compliance {
 }
 
 #[cfg(feature = "extensions")]
-#[derive(Default, Clone)]
+#[derive(Debug, Default, Clone)]
 pub struct Extensions {
 	pub builtin_fns: BuiltinFns,
 	pub syntax: Syntax,
@@ -165,7 +165,7 @@ pub struct Extensions {
 }
 
 #[cfg(feature = "extensions")]
-#[derive(Default, Clone)]
+#[derive(Debug, Default, Clone)]
 pub struct Types {
 	pub floats: bool,   // not working, potential future idea.
 	pub hashmaps: bool, // not working, potential future idea.
@@ -173,7 +173,7 @@ pub struct Types {
 }
 
 #[cfg(feature = "extensions")]
-#[derive(Default, Clone)]
+#[derive(Debug, Default, Clone)]
 pub struct Functions {
 	/// Enables the `EVAL` extension
 	pub eval: bool,
@@ -192,14 +192,14 @@ pub struct Functions {
 }
 
 #[cfg(feature = "extensions")]
-#[derive(Default, Clone)]
+#[derive(Debug, Default, Clone)]
 pub struct BreakingChanges {
 	pub negate_reverses_collections: bool, // not working, potential future idea.
 	pub random_can_be_negative: bool,
 }
 
 #[cfg(feature = "extensions")]
-#[derive(Default, Clone)]
+#[derive(Debug, Default, Clone)]
 pub struct Syntax {
 	pub list_literals: bool,        // not working
 	pub string_interpolation: bool, // not working
@@ -207,7 +207,7 @@ pub struct Syntax {
 }
 
 #[cfg(feature = "extensions")]
-#[derive(Default, Clone)]
+#[derive(Debug, Default, Clone)]
 pub struct BuiltinFns {
 	pub boolean: bool,
 	pub string: bool,

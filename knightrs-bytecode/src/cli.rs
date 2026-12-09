@@ -1,7 +1,16 @@
+#![allow(unused)] // tmeporarily
 #![allow(clippy::doc_markdown, reason = "doc comments are actually --help usages")]
 use std::path::PathBuf;
 
-use clap::{error, CommandFactory, Parser};
+#[cfg(feature = "extensions")]
+mod extensions;
+
+#[cfg(feature = "compliance")]
+mod compliance;
+
+use std::str::FromStr;
+
+use clap::{error, ArgAction, CommandFactory, FromArgMatches, Parser, ValueEnum};
 use knightrs_bytecode::{parser::source_location::ProgramSource, Options};
 
 const VERSION_STRING: &'static str = concat!(
@@ -14,6 +23,12 @@ const VERSION_STRING: &'static str = concat!(
 	cfg_select! { feature = "debugger"   => " debugger", _ => "" },
 	cfg_select! { feature = "older_knight_versions" => " older_knight_versions", _ => "" },
 );
+
+#[derive(Debug, Clone, Copy)]
+struct PossiblyNegated<T> {
+	enabled: bool,
+	value: T,
+}
 
 #[derive(Parser, Debug)]
 #[command(version, about, long_about = None, long_version = VERSION_STRING)]
@@ -45,7 +60,6 @@ struct Cli {
 	// It defaults to UTF8 normally, but when compliance is enabled it defaults
 	// to Knight. Only enabled when either extensions or compliance are set,
 	// as otherwise it just defaults to uf8.
-	#[cfg(any(feature = "extensions", feature = "compliance"))]
 	#[arg(long, value_enum, default_value_t)]
 	encoding: knightrs_bytecode::strings::Encoding,
 
@@ -97,321 +111,38 @@ struct Cli {
 	/***************************************************************************
 	 *                               Compliance                                *
 	 ***************************************************************************/
-	/// Enable all compliance features
-	///
-	/// Unlike --strict-compliance, this does not disable extensions
-	#[arg(short = 'c', long, overrides_with = "_no_compliance")]
-	compliance: bool,
-	/// Undoes a previous --compliance
-	#[arg(long, hide_short_help = true)]
-	_no_compliance: bool, // underscore because nothing checks for it
+	/// Enable the specified compliance feature(s)
+	#[cfg(feature = "compliance")]
+	#[arg(long, action = ArgAction::Append, value_delimiter = ',')]
+	compliance: Vec<PossiblyNegated<compliance::Compliance>>,
 
-	/// Like --compliance, except non-compliant flags are ignored
-	///
-	/// Unlike --strict-compliance, this does not disable extensions
-	#[arg(short = 'C', long, overrides_with = "_no_strict_compliance")]
+	/// Enables all compliance features
+	#[cfg(feature = "compliance")]
+	#[arg(short = 'c', long)]
+	all_compliance: bool,
+
+	/// Like --all-compliance, except non-compliant flags are ignored
+	#[cfg(feature = "compliance")]
+	#[arg(short = 'C', long)]
 	strict_compliance: bool,
-	/// Undoes a previous --strict_compliance
-	#[arg(long, hide_short_help = true)]
-	_no_strict_compliance: bool, // underscore because nothing checks for it
-
-	/// Ensure containers are at most INTMAX elements long.
-	#[arg(long, hide_short_help = true, overrides_with = "no_check_container_len")]
-	check_container_len: bool,
-	/// Undoes check_container_len
-	#[arg(long, hide_short_help = true)]
-	no_check_container_len: bool,
-
-	/// Constrain integers to 32 bits
-	#[arg(
-		short = '3',
-		long = "32-bit-int",
-		hide_short_help = true,
-		overrides_with = "no_i32_bit_ints"
-	)]
-	i32_bit_ints: bool,
-	/// Undoes i32_integers
-	#[arg(long = "no-32-bit-int", hide_short_help = true)]
-	no_i32_bit_ints: bool,
-
-	/// Check for overflow in arithmetic operations
-	#[arg(long, hide_short_help = true, overrides_with = "no_check_overflow")]
-	check_overflow: bool,
-	/// Undoes check_overflow
-	#[arg(long, hide_short_help = true)]
-	no_check_overflow: bool,
-
-	/// Check function bounds for integer functions.
-	// TODO: maybe have this, along with `check_overflow` be function-specific?
-	#[arg(long, hide_short_help = true, overrides_with = "no_check_int_fn_bounds")]
-	check_int_fn_bounds: bool,
-	/// Undoes check_int_fn_bounds
-	#[arg(long, hide_short_help = true)]
-	no_check_int_fn_bounds: bool,
-
-	/// Ensure variables are at most 127 chars long
-	#[arg(long, hide_short_help = true, overrides_with = "no_validate_variable_name_len")]
-	validate_variable_name_len: bool,
-	/// Undoes validate_variable_name_len
-	#[arg(long, hide_short_help = true)]
-	no_validate_variable_name_len: bool,
-
-	/// Ensures that programs don't have more than 256 nested expressions.
-	#[arg(long, hide_short_help = true, overrides_with = "no_check_expr_nesting_depth")]
-	check_expr_nesting_depth: bool,
-	/// Undoes check_expr_nesting_depth
-	#[arg(long, hide_short_help = true)]
-	no_check_expr_nesting_depth: bool,
-
-	/// Ensures that programs don't CALL more than 1024 times.
-	#[arg(long, hide_short_help = true, overrides_with = "no_check_for_stackoverflow")]
-	check_for_stackoverflow: bool,
-	/// Undoes check_for_stackoverflow
-	#[arg(long, hide_short_help = true)]
-	no_check_for_stackoverflow: bool,
-
-	/// Ensure at most 65535 variables are used
-	#[arg(long, hide_short_help = true, overrides_with = "no_validate_variable_count")]
-	validate_variable_count: bool,
-	/// Undoes validate_variable_count
-	#[arg(long, hide_short_help = true)]
-	no_validate_variable_count: bool,
-
-	/// Require programs to be exactly one token long.
-	///
-	/// Without this option, trailing tokens are ignored
-	#[arg(long, hide_short_help = true, overrides_with = "no_forbid_trailing_tokens")]
-	forbid_trailing_tokens: bool,
-	/// Undoes forbid_trailing_tokens
-	#[arg(long, hide_short_help = true)]
-	no_forbid_trailing_tokens: bool,
-
-	/// Only support BLOCKs in functions that the spec permits.
-	///
-	/// Without this, a handful of functions (such as `?` and `DUMP`) support them.
-	#[arg(long, hide_short_help = true, overrides_with = "no_strict_blocks")]
-	strict_blocks: bool,
-	/// Undoes strict_blocks
-	#[arg(long, hide_short_help = true)]
-	no_strict_blocks: bool,
-
-	/// Don't allow blocks to be converted to other types
-	#[arg(long, hide_short_help = true, overrides_with = "no_no_block_conversions")]
-	no_block_conversions: bool,
-	/// Undoes no_block_conversions
-	#[arg(long, hide_short_help = true)]
-	no_no_block_conversions: bool,
-
-	/// Limit `RANDOM` to be only from 0 to 32767
-	#[arg(long, hide_short_help = true, overrides_with = "no_limit_random_range")]
-	limit_random_range: bool,
-	/// Undoes limit_random_range
-	#[arg(long, hide_short_help = true)]
-	no_limit_random_range: bool,
-
-	/// Require `QUIT` to be called with ints from 0 to 127.
-	#[arg(long, hide_short_help = true, overrides_with = "no_check_quit_status_code")]
-	check_quit_status_code: bool,
-	/// Undoes check_quit_status_code
-	#[arg(long, hide_short_help = true)]
-	no_check_quit_status_code: bool,
-
-	/// Forbid some conversions (such as boolean -> list) that are allowed as an extension.
-	#[arg(long, hide_short_help = true, overrides_with = "no_strict_conversions")]
-	strict_conversions: bool,
-	/// Undoes strict_conversions
-	#[arg(long, hide_short_help = true)]
-	no_strict_conversions: bool,
 
 	/***************************************************************************
 	 *                               Extensions                                *
 	 ***************************************************************************/
 	/// Enables all extensions
-	#[arg(short = 'E', long, overrides_with = "_no_extensions")]
-	extensions: bool,
-	/// Undoes a previous --extensions
-	#[arg(long, hide_short_help = true)]
-	_no_extensions: bool, // underscore because nothing checks for it
+	#[cfg(feature = "extensions")]
+	#[arg(short = 'E', long, action = ArgAction::SetTrue)]
+	all_extensions: bool,
 
-	/// Enable all extension types. UNIMPLEMENTED.
-	#[arg(long, hide_short_help = true, overrides_with = "no_ext_types")]
-	ext_types: bool,
-	/// Undoes ext_types
-	#[arg(long, hide_short_help = true)]
-	no_ext_types: bool,
+	/// Enables the specified extensions
+	#[cfg(feature = "extensions")]
+	#[arg(long, action = ArgAction::Append, value_delimiter = ',')]
+	extension: Vec<PossiblyNegated<extensions::Extension>>,
 
-	/// Enable floats. UNIMPLEMENTED.
-	#[arg(long, hide_short_help = true, overrides_with = "no_ext_float")]
-	ext_float: bool,
-	/// Undoes ext_float
-	#[arg(long, hide_short_help = true)]
-	no_ext_float: bool,
-
-	/// Enable hashmaps. UNIMPLEMENTED.
-	#[arg(long, hide_short_help = true, overrides_with = "no_ext_hashmap")]
-	ext_hashmap: bool,
-	/// Undoes ext_hashmap
-	#[arg(long, hide_short_help = true)]
-	no_ext_hashmap: bool,
-
-	/// Enable classes. UNIMPLEMENTED.
-	#[arg(long, hide_short_help = true, overrides_with = "no_ext_classes")]
-	ext_classes: bool,
-	/// Undoes ext_classes
-	#[arg(long, hide_short_help = true)]
-	no_ext_classes: bool,
-
-	/// Enable negative indexing
-	#[arg(long, hide_short_help = true, overrides_with = "no_ext_neg_indexing")]
-	ext_neg_indexing: bool,
-	/// Undoes ext_neg_indexing
-	#[arg(long, hide_short_help = true)]
-	no_ext_neg_indexing: bool,
-
-	/// Enable the extension functions. UNIMPLEMENTED.
-	#[arg(long, hide_short_help = true, overrides_with = "no_ext_fns")]
-	ext_fns: bool,
-	/// Undoes ext_fns
-	#[arg(long, hide_short_help = true)]
-	no_ext_fns: bool,
-
-	/// Enable the EVAL function.
-	#[arg(long, hide_short_help = true, overrides_with = "no_ext_fn_eval")]
-	ext_fn_eval: bool,
-	/// Undoes ext_fn_eval
-	#[arg(long, hide_short_help = true)]
-	no_ext_fn_eval: bool,
-
-	/// Enable the VALUE function.
-	#[arg(long, hide_short_help = true, overrides_with = "no_ext_fn_value")]
-	ext_fn_value: bool,
-	/// Undoes ext_fn_value
-	#[arg(long, hide_short_help = true)]
-	no_ext_fn_value: bool,
-
-	/// Enable the `` ` `` function.
-	#[arg(long, hide_short_help = true, overrides_with = "no_ext_fn_system")]
-	ext_fn_system: bool,
-	#[arg(long, hide_short_help = true)]
-	no_ext_fn_system: bool,
-
-	/// Enable the `XSTACKTRACE` function.
-	#[arg(long, hide_short_help = true, overrides_with = "no_ext_fn_xstacktrace")]
-	ext_fn_xstacktrace: bool,
-	#[arg(long, hide_short_help = true)]
-	no_ext_fn_xstacktrace: bool,
-
-	/// Enable the `XSORT` function.
-	#[arg(long, hide_short_help = true, overrides_with = "no_ext_fn_xsort")]
-	ext_fn_xsort: bool,
-	#[arg(long, hide_short_help = true)]
-	no_ext_fn_xsort: bool,
-
-	/// Add support for the `_argv` variable, which is additional arguments on the cli.
-	#[arg(long, hide_short_help = true, overrides_with = "no_ext_argv")]
-	ext_argv: bool,
-	/// Undoes ext_argv
-	#[arg(long, hide_short_help = true)]
-	no_ext_argv: bool,
-
-	/// Enable "breaking changes"
-	#[arg(long, hide_short_help = true, overrides_with = "no_ext_breaking_changes")]
-	ext_breaking_changes: bool,
-	/// Undoes ext_breaking_changes
-	#[arg(long, hide_short_help = true)]
-	no_ext_breaking_changes: bool,
-
-	/// UNIMPLEMENTED; enable `~COLL` to reverse it.
-	#[arg(
-		long,
-		hide_short_help = true,
-		overrides_with = "no_ext_breaking_changes_negate_rev_collection"
-	)]
-	ext_breaking_changes_negate_rev_collection: bool,
-	/// Undoes ext_breaking_changes_negate_rev_collection
-	#[arg(long, hide_short_help = true)]
-	no_ext_breaking_changes_negate_rev_collection: bool,
-
-	/// UNIMPLEMENTED; enable `~COLL` to reverse it.
-	#[arg(
-		long,
-		hide_short_help = true,
-		overrides_with = "no_ext_breaking_changes_rand_can_be_negative"
-	)]
-	ext_breaking_changes_rand_can_be_negative: bool,
-	/// Undoes ext_breaking_changes_rand_can_be_negative
-	#[arg(long, hide_short_help = true)]
-	no_ext_breaking_changes_rand_can_be_negative: bool,
-
-	/// Enable list literals
-	#[arg(long, hide_short_help = true, overrides_with = "no_ext_list_literal")]
-	ext_list_literal: bool,
-	/// Undoes ext_list_literal
-	#[arg(long, hide_short_help = true)]
-	no_ext_list_literal: bool,
-
-	/// Enables string interpolation
-	#[arg(long, hide_short_help = true, overrides_with = "no_ext_string_interpolation")]
-	ext_string_interpolation: bool,
-	/// Undoes ext_string_interpolation
-	#[arg(long, hide_short_help = true)]
-	no_ext_string_interpolation: bool,
-
-	/// Enables control flow functions like XBREAK, XCONTINUE, XRETURN
-	#[arg(long, hide_short_help = true, overrides_with = "no_ext_control_flow")]
-	ext_control_flow: bool,
-	/// Undoes ext_control_flow
-	#[arg(long, hide_short_help = true)]
-	no_ext_control_flow: bool,
-
-	/// Enables boolean extension functions
-	#[arg(long, hide_short_help = true, overrides_with = "no_ext_builtin_fns_boolean")]
-	ext_builtin_fns_boolean: bool,
-	/// Undoes ext_builtin_fns_boolean
-	#[arg(long, hide_short_help = true)]
-	no_ext_builtin_fns_boolean: bool,
-
-	/// Enables string extension functions
-	#[arg(long, hide_short_help = true, overrides_with = "no_ext_builtin_fns_string")]
-	ext_builtin_fns_string: bool,
-	/// Undoes ext_builtin_fns_string
-	#[arg(long, hide_short_help = true)]
-	no_ext_builtin_fns_string: bool,
-
-	/// Enables list extension functions
-	#[arg(long, hide_short_help = true, overrides_with = "no_ext_builtin_fns_list")]
-	ext_builtin_fns_list: bool,
-	/// Undoes ext_builtin_fns_list
-	#[arg(long, hide_short_help = true)]
-	no_ext_builtin_fns_list: bool,
-
-	/// Enables integer extension functions
-	#[arg(long, hide_short_help = true, overrides_with = "no_ext_builtin_fns_integer")]
-	ext_builtin_fns_integer: bool,
-	/// Undoes ext_builtin_fns_integer
-	#[arg(long, hide_short_help = true)]
-	no_ext_builtin_fns_integer: bool,
-
-	/// Enables null extension functions
-	#[arg(long, hide_short_help = true, overrides_with = "no_ext_builtin_fns_null")]
-	ext_builtin_fns_null: bool,
-	/// Undoes ext_builtin_fns_null
-	#[arg(long, hide_short_help = true)]
-	no_ext_builtin_fns_null: bool,
-
-	/// Enables assigning to strings, which assigns to that variable
-	#[arg(long, hide_short_help = true, overrides_with = "no_ext_builtin_fns_assign_to_strings")]
-	ext_builtin_fns_assign_to_strings: bool,
-	/// Undoes ext_builtin_fns_assign_to_strings
-	#[arg(long, hide_short_help = true)]
-	no_ext_builtin_fns_assign_to_strings: bool,
-
-	/// Enables assigning to random, which seeds it
-	#[arg(long, hide_short_help = true, overrides_with = "no_ext_builtin_fns_assign_to_random")]
-	ext_builtin_fns_assign_to_random: bool,
-	/// Undoes ext_builtin_fns_assign_to_random
-	#[arg(long, hide_short_help = true)]
-	no_ext_builtin_fns_assign_to_random: bool,
+	/// List all extensions
+	#[cfg(feature = "extensions")]
+	#[arg(long)]
+	list_extensions: bool,
 
 	/***************************************************************************
 	 *                                Embedded                                 *
@@ -425,6 +156,21 @@ struct Cli {
 	exit_when_quit: bool,
 }
 
+impl<T: ValueEnum> FromStr for PossiblyNegated<T> {
+	type Err = String;
+
+	fn from_str(input: &str) -> Result<Self, Self::Err> {
+		let (input, enabled) = if let Some(stripped) = input.strip_prefix("no-") {
+			(stripped, false)
+		} else {
+			(input, true)
+		};
+
+		T::from_str(input, true).map(|value| Self { enabled, value })
+	}
+}
+
+/*
 impl Cli {
 	pub fn options(&self) -> clap::error::Result<Options> {
 		#[allow(unused_mut)] // only needed for when no other extensions are enabled
@@ -466,11 +212,11 @@ impl Cli {
 			opts.version = self.knight_version;
 		}
 
-		#[cfg(any(feature = "extensions", feature = "compliance"))]
+		opts.encoding = self.encoding;
+
+		#[cfg(feature = "compliance")]
 		if self.strict_compliance {
 			opts.encoding = knightrs_bytecode::strings::Encoding::Knight;
-		} else {
-			opts.encoding = self.encoding;
 		}
 
 		check_option! {
@@ -484,10 +230,12 @@ impl Cli {
 			opts.debugger.print_opcodes = print_opcodes, no_print_opcodes;
 		}
 
+		#[cfg(feature = "check-parens")]
 		check_option! {
 			feature = "check-parens", default = true;
 			opts.check_parens = check_parens, no_check_parens;
 		}
+		#[cfg(feature = "check-variables")]
 		check_option! {
 			feature = "check-variables", default = true;
 			opts.check_variables = check_variables, no_check_variables;
@@ -557,7 +305,7 @@ impl Cli {
 
 		Ok(opts)
 	}
-}
+}*/
 
 pub struct CliOpts {
 	options: Options,
@@ -566,41 +314,88 @@ pub struct CliOpts {
 
 impl CliOpts {
 	pub fn from_argv() -> Self {
-		let cli = Cli::parse();
+		let mut command = Cli::command();
+		let matches = command.get_matches_mut();
 
-		let options = match cli.options() {
-			Ok(opts) => opts,
-			Err(err) => err.format(&mut Cli::command()).exit(),
-		};
+		let cli = Cli::from_arg_matches(&matches).expect("todo good error");
+
+		let mut options = Options::default();
+
+		// Build events in command-line order.
+		#[cfg(feature = "extensions")]
+		{
+			if matches.get_one::<bool>("list_extensions").copied().unwrap_or(false) {
+				extensions::Extension::list();
+				std::process::exit(0);
+			}
+
+			if matches.get_one::<bool>("all_extensions").copied().unwrap_or(false) {
+				extensions::Extension::All.set(&mut options, true);
+			}
+
+			for PossiblyNegated { enabled, value } in matches
+				.get_many::<PossiblyNegated<extensions::Extension>>("extension")
+				.unwrap_or_default()
+				.copied()
+			{
+				value.set(&mut options, enabled);
+			}
+		}
+
+		// Build events in command-line order.
+		#[cfg(feature = "compliance")]
+		{
+			if matches.get_one::<bool>("all_compliance").copied().unwrap_or(false) {
+				compliance::Compliance::All.set(&mut options, true);
+			}
+
+			if matches.get_one::<bool>("strict_compliance").copied().unwrap_or(false) {
+				#[cfg(feature = "extensions")]
+				extensions::Extension::All.set(&mut options, false);
+			}
+
+			for PossiblyNegated { enabled, value } in matches
+				.get_many::<PossiblyNegated<compliance::Compliance>>("compliance")
+				.unwrap_or_default()
+				.copied()
+			{
+				value.set(&mut options, enabled);
+			}
+		}
+
+		// let options = match cli.options() {
+		// 	Ok(opts) => opts,
+		// 	Err(err) => err.format(&mut Cli::command()).exit(),
+		// };
 
 		if cli.expression.is_empty() && cli.file.is_empty() {
-			Cli::command()
+			command
 				.error(error::ErrorKind::MissingRequiredArgument, "either -e or a file must be given")
 				.exit();
 		}
 
-		debug_assert!(
-			cli.expression.is_empty() || cli.file.is_empty(),
-			"exaclty one of -e or a file mustve been given?"
-		);
+		// debug_assert!(
+		// 	cli.expression.is_empty() || cli.file.is_empty(),
+		// 	"exaclty one of -e or a file mustve been given?"
+		// );
 
-		if !cli.argv.is_empty() && {
-			#[cfg(feature = "extensions")]
-			{
-				!options.extensions.argv
-			}
-			#[cfg(not(feature = "extensions"))]
-			{
-				true
-			}
-		} {
-			Cli::command()
-				.error(
-					error::ErrorKind::TooManyValues,
-					"additional options may not be supplied unless --ext-argv is enabled",
-				)
-				.exit();
-		}
+		// if !cli.argv.is_empty() && {
+		// 	#[cfg(feature = "extensions")]
+		// 	{
+		// 		!options.extensions.argv
+		// 	}
+		// 	#[cfg(not(feature = "extensions"))]
+		// 	{
+		// 		true
+		// 	}
+		// } {
+		// 	Cli::command()
+		// 		.error(
+		// 			error::ErrorKind::TooManyValues,
+		// 			"additional options may not be supplied unless --ext-argv is enabled",
+		// 		)
+		// 		.exit();
+		// }
 
 		Self { options, cli }
 	}
