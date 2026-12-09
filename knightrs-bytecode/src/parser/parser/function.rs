@@ -70,10 +70,11 @@ fn parse_argument<'path>(
 ) -> Result<(), ParseError<'path>> {
 	match parser.parse_expression() {
 		Err(err)
-			if matches!(
-				err.kind,
-				ParseErrorKind::EmptySource | ParseErrorKind::UnmatchedClosingParen
-			) =>
+			if matches!(err.kind, ParseErrorKind::EmptySource)
+				|| cfg_select! {
+					feature = "extensions" => matches!(err.kind, ParseErrorKind::UnmatchedClosingParen),
+					_ => false
+				} =>
 		{
 			Err(ParseErrorKind::MissingArgument(fn_name, arg).error(*start))
 		}

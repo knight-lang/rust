@@ -191,6 +191,7 @@ impl Opcode {
 	}
 }
 
+#[cfg(feature = "extensions")]
 impl Interrupt {
 	/// Returns the [`Interrupt`] from the `usize`, without checking to see if it's valid.
 	///
