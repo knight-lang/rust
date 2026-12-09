@@ -4,8 +4,19 @@ use std::path::PathBuf;
 use clap::{error, CommandFactory, Parser};
 use knightrs_bytecode::{parser::source_location::ProgramSource, Options};
 
+const VERSION_STRING: &'static str = concat!(
+	env!("CARGO_PKG_VERSION"),
+	" ",
+	cfg_select! { debug_assertions => "(debug)", _ => "(release)" },
+	":",
+	cfg_select! { feature = "extensions" => " extensions", _ => "" },
+	cfg_select! { feature = "compliance" => " compliance", _ => "" },
+	cfg_select! { feature = "debugger"   => " debugger", _ => "" },
+	cfg_select! { feature = "older_knight_versions" => " older_knight_versions", _ => "" },
+);
+
 #[derive(Parser, Debug)]
-#[command(version, about, long_about = None)]
+#[command(version, about, long_about = None, long_version = VERSION_STRING)]
 struct Cli {
 	/// The expression to execute; multiple may be provided, and are run in-order.
 	///

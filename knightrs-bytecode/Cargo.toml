@@ -1,6 +1,6 @@
 [package]
 name = "knightrs-bytecode"
-version = "0.1.0"
+version = "0.5.0"
 edition = "2024"
 default-run = "knightrs-bytecode"
 
@@ -15,8 +15,16 @@ rand = "0.8"
 clap = { version = "4.5.39", features = ["derive", "cargo"], optional = true }
 
 [features]
-default = ["clap", "compliance", "extensions", "stacktrace"]
+default = ["normal"]
 unstable-doc-cfg = ["extensions", "compliance", "debugger", "embedded"]
+
+## The normal features that most usages of knights will need.
+# This includes:
+#  - clap: for cli
+#  - compliance: for complete compliance checking
+#  - extensions: to enable all extensions
+#  - debugger:   to enable debugging utilities
+normal = ["clap", "compliance", "extensions", "debugger"]
 
 ## Include extensions which aren't a part of vanilla Knight.
 #

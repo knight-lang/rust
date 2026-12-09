@@ -69,7 +69,12 @@ fn parse_argument<'path>(
 	arg: usize,
 ) -> Result<(), ParseError<'path>> {
 	match parser.parse_expression() {
-		Err(err) if matches!(err.kind, ParseErrorKind::EmptySource) => {
+		Err(err)
+			if matches!(
+				err.kind,
+				ParseErrorKind::EmptySource | ParseErrorKind::UnmatchedClosingParen
+			) =>
+		{
 			Err(ParseErrorKind::MissingArgument(fn_name, arg).error(*start))
 		}
 		other => other,
@@ -213,7 +218,7 @@ impl Function {
 				unsafe {
 					parser.compiler.opcode_without_offset(Opcode::Pop);
 				}
-				parse_argument(parser, &start, fn_name, 1)?;
+				parse_argument(parser, &start, fn_name, 2)?;
 				Ok(true)
 			}
 
@@ -266,7 +271,7 @@ impl Function {
 				let deferred = parser.compiler().defer_jump(JumpWhen::False);
 				parser.loops.push((while_start, vec![deferred]));
 
-				parse_argument(parser, &start, fn_name, 3)?;
+				parse_argument(parser, &start, fn_name, 2)?;
 				unsafe {
 					parser.compiler().opcode_without_offset(Opcode::Pop);
 					parser.compiler().jump_to(JumpWhen::Always, while_start);

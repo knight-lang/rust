@@ -317,7 +317,7 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 				// No need for a "target", as `self.program` is always GC'd.
 				Opcode::PushConstant => {
 					let constant = unsafe { self.program.constant_at(offset) };
-					dprint!("{constant:?}");
+					// dprint!("{constant:?}"); <-- no need for this, i dont think, as its not terribly useful to see
 					self.stack.push(constant);
 				}
 
@@ -325,7 +325,7 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 				Opcode::Jump => unsafe { self.jump_to(offset) },
 				Opcode::JumpIfTrue => {
 					let arg = unsafe { arg![0] };
-					dprint!("JUMP_IF_TRUE: {arg:?}");
+					// dprint!("JUMP_IF_TRUE: {arg:?}");
 
 					if arg.to_boolean(self.env)? {
 						// SAFETY: program is well-defined, so jumps are always correct
@@ -334,7 +334,7 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 				}
 				Opcode::JumpIfFalse => {
 					let arg = unsafe { arg![0] };
-					dprint!("JUMP_IF_FALSE: {arg:?}");
+					// dprint!("JUMP_IF_FALSE: {arg:?}");
 
 					if !arg.to_boolean(self.env)? {
 						// SAFETY: program is well-defined, so jumps are always correct
@@ -344,7 +344,7 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 
 				Opcode::GetVar => {
 					let value = unsafe { self.get_variable(offset) }?;
-					dprint!("{} ({:?})", self.program.variable_name(offset), value);
+					// dprint!("{} ({:?})", self.program.variable_name(offset), value);
 					// gotta push, in case the stack isn't large enough
 					self.stack.push(value);
 				}
@@ -456,19 +456,25 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 				Opcode::Call => {
 					let arg = unsafe { arg![0] };
 
-					dprint!("CALL {arg:?}");
+					// I wish there were gotos in rust sometimes...
+					loop {
+						#[cfg(feature = "stacktrace")]
+						if let Some(name) =
+							arg.as_block().and_then(|block| self.block_name_at(block.inner().0 as _))
+						{
+							dprint!("CALL {name}");
+							break;
+						}
+
+						dprint!("CALL {arg:?}");
+						break;
+					}
 
 					#[cfg(feature = "compliance")]
 					if self.env.opts().compliance.check_callstack_size {
-						let callstack_len = {
-							#[cfg(feature = "stacktrace")]
-							{
-								self.callstack.len()
-							}
-							#[cfg(not(feature = "stacktrace"))]
-							{
-								self.callstack_len
-							}
+						let callstack_len = cfg_select! {
+							feature = "stacktrace" => self.callstack.len(),
+							_ => self.callstack_len
 						};
 
 						if callstack_len > crate::vm::MAX_CALLSTACK_DEPTH {
@@ -610,8 +616,6 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 					let (start, rest) = args.split_at_mut_unchecked(1);
 					let value = start.get_unchecked(0).assume_init_read(); // read it so we can target it with `kn_plus`
 					let rhs = rest.get_unchecked(0).assume_init_read();
-					dprint!("% {value:?} {rhs:?}");
-
 					value.kn_percent(&rhs, start.get_unchecked_mut(0), self.env)?;
 					self.stack.set_len(self.stack.len() + 1);
 				},
