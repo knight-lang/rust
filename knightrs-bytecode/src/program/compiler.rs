@@ -199,7 +199,10 @@ impl<'src, 'path, 'gc> Compiler<'src, 'path, 'gc> {
 
 	// SAFETY: `opcode` must take an offset and `offset` must be a valid offset for it.
 	pub unsafe fn opcode_with_offset(&mut self, opcode: Opcode, offset: usize) {
-		self.code.push(Some(OpcodeAndOffset::new_with_offset(opcode, offset)));
+		self.code.push(Some(OpcodeAndOffset::new_with_offset(
+			opcode,
+			offset.try_into().expect("offset too large?"),
+		)));
 	}
 
 	// SAFETY: `opcode` mustn't take an offset
@@ -314,6 +317,7 @@ impl DeferredJump {
 			JumpWhen::Always => Opcode::Jump,
 		};
 
-		compiler.code[self.0] = Some(OpcodeAndOffset::new_with_offset(opcode, index.0));
+		let offset = index.0.checked_signed_diff(self.0).expect("todo when can this fail");
+		compiler.code[self.0] = Some(OpcodeAndOffset::new_with_offset(opcode, offset));
 	}
 }

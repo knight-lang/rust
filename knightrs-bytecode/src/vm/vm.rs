@@ -240,7 +240,7 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 
 			#[cfg(feature = "yydebug")]
 			if self.env.opts().debugger.print_opcodes {
-				eprintln!("[{:3?}:{opcode:08?}] {:?} ({:?})", self.current_index, offset, self.stack);
+				eprintln!("[{:5?}:{opcode:16?}] {:?} ({:?})", self.current_index, offset, self.stack);
 			}
 
 			#[cfg(feature = "debugger")]
@@ -322,14 +322,16 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 				}
 
 				// SAFETY: program is well-defined, so jumps are always correct
-				Opcode::Jump => unsafe { self.jump_to(offset) },
+				Opcode::Jump => unsafe {
+					self.jump_to_relative(offset as isize);
+				},
 				Opcode::JumpIfTrue => {
 					let arg = unsafe { arg![0] };
 					// dprint!("JUMP_IF_TRUE: {arg:?}");
 
 					if arg.to_boolean(self.env)? {
 						// SAFETY: program is well-defined, so jumps are always correct
-						unsafe { self.jump_to(offset) };
+						unsafe { self.jump_to_relative(offset as isize) };
 					}
 				}
 				Opcode::JumpIfFalse => {
@@ -338,7 +340,7 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 
 					if !arg.to_boolean(self.env)? {
 						// SAFETY: program is well-defined, so jumps are always correct
-						unsafe { self.jump_to(offset) }
+						unsafe { self.jump_to_relative(offset as isize) }
 					}
 				}
 
@@ -700,8 +702,19 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 	}
 
 	// SAFETY: offset must be a valid place to jump to
+	#[allow(unused)] // temporarily
 	unsafe fn jump_to(&mut self, offset: usize) {
 		self.current_index = offset;
+	}
+
+	// SAFETY: offset must be a valid place to jump to
+	unsafe fn jump_to_relative(&mut self, offset: isize) {
+		let value = self.current_index.checked_add_signed(offset - 1);
+		debug_assert!(value.is_some(), "offset out of bounds?");
+		debug_assert!(value.unwrap() <= self.program.code_len(), "offset out of bounds?");
+
+		// SAFETY: caller guarantees its a valid place to jump
+		self.current_index = unsafe { value.unwrap_unchecked() };
 	}
 
 	// SAFETY: the `offset` must be a valid variable offset

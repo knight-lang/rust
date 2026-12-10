@@ -11,7 +11,7 @@ use crate::vm::Opcode;
 pub use compiler::{Compilable, Compiler};
 use indexmap::IndexSet;
 use std::fmt::{self, Debug, Formatter};
-use std::num::NonZeroU64;
+use std::num::NonZeroI64;
 
 /// A Program represents an executable Knight program.
 ///
@@ -48,7 +48,7 @@ pub struct Program<'src, 'path, 'gc> {
 }
 
 #[derive(Clone, Copy)]
-struct OpcodeAndOffset(NonZeroU64);
+struct OpcodeAndOffset(NonZeroI64);
 
 impl OpcodeAndOffset {
 	fn new_without_offset(opcode: Opcode) -> Self {
@@ -58,18 +58,18 @@ impl OpcodeAndOffset {
 		debug_assert_ne!(opcode as u8, 0); // todo: is there a way to statically ensure none are zero?
 
 		// SAFETY: no opcode is `0`
-		Self(unsafe { NonZeroU64::new_unchecked(opcode as u8 as u64) })
+		Self(unsafe { NonZeroI64::new_unchecked(opcode as u8 as i64) })
 	}
 
-	fn new_with_offset(opcode: Opcode, offset: usize) -> Self {
+	fn new_with_offset(opcode: Opcode, offset: isize) -> Self {
 		sa::assert_eq_size!(Opcode, u8);
-		debug_assert_eq!(offset as u64, ((offset as u64) << 8) >> 8, "offset too large");
+		debug_assert_eq!(offset as i64, ((offset as i64) << 8) >> 8, "offset too large");
 		debug_assert!(opcode.takes_offset());
 
 		debug_assert_ne!(opcode as u8, 0); // todo: is there a way to statically ensure none are zero?
 
 		// SAFETY: no opcode is `0`, so offset doesn't matter
-		Self(unsafe { NonZeroU64::new_unchecked((offset as u64) << 8 | (opcode as u8 as u64)) })
+		Self(unsafe { NonZeroI64::new_unchecked((offset as i64) << 8 | (opcode as u8 as i64)) })
 	}
 
 	fn opcode(self) -> Opcode {
@@ -218,5 +218,11 @@ impl<'src, 'path, 'gc> Program<'src, 'path, 'gc> {
 				None => offset -= 1,
 			}
 		}
+	}
+
+	// just used for debugging
+	#[cfg(debug_assertions)]
+	pub(crate) fn code_len(&self) -> usize {
+		self.code.len()
 	}
 }
