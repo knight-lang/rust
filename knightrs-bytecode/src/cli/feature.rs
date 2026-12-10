@@ -143,6 +143,10 @@ pub enum Feature {
 	#[cfg(feature = "extensions")]
 	FnSystem,
 
+	/// Enable the USE function.
+	#[cfg(feature = "extensions")]
+	FnUse,
+
 	/// Enable the `XSTACKTRACE` function.
 	#[cfg(all(feature = "extensions", feature = "stacktrace"))]
 	FnXStacktrace,
@@ -360,6 +364,7 @@ impl Feature {
 				Self::FnEval.set(opts, enabled);
 				Self::FnValue.set(opts, enabled);
 				Self::FnSystem.set(opts, enabled);
+				Self::FnUse.set(opts, enabled);
 				#[cfg(feature = "stacktrace")]
 				Self::FnXStacktrace.set(opts, enabled);
 				Self::FnXSort.set(opts, enabled);
@@ -373,6 +378,9 @@ impl Feature {
 
 			#[cfg(feature = "extensions")]
 			Self::FnSystem => opts.extensions.functions.system = enabled,
+
+			#[cfg(feature = "extensions")]
+			Self::FnUse => opts.extensions.functions.r#use = enabled,
 
 			#[cfg(all(feature = "extensions", feature = "stacktrace"))]
 			Self::FnXStacktrace => opts.extensions.functions.xstacktrace = enabled,

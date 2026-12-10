@@ -699,27 +699,11 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 				// TODO: the `vm` evals in its entirely own vm, which isnt what we wnat
 				#[cfg(feature = "extensions")]
 				Opcode::Eval => {
-					// Extract this out into its own function so it's not inlined, as that balloon's the size
-					// of the parser function
-					#[inline(never)]
-					fn run_eval<'gc>(
-						program: &crate::strings::KnStr,
-						env: &mut Environment<'gc>,
-					) -> crate::Result<Value<'gc>> {
-						let parser = crate::parser::Parser::new(
-							env,
-							crate::parser::source_location::ProgramSource::Eval,
-							program.as_str(),
-						)?;
-						let program = parser.parse_program()?;
-						Vm::new(&program, env).run_entire_program_without_argv()
-					}
-
 					let arg = unsafe { arg![0] };
 					dprint!("EVAL {arg:?}");
 
 					let program = arg.to_knstring(self.env)?;
-					let value = run_eval(&program, self.env)?;
+					let value = Self::run_eval(&program, self.env)?;
 					unsafe {
 						push_no_resize!(value);
 					}
@@ -810,6 +794,21 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 	}
 
 	#[cfg(feature = "extensions")]
+	#[inline(never)]
+	fn run_eval<'gc2>(
+		program: &crate::strings::KnStr,
+		env: &mut Environment<'gc2>,
+	) -> crate::Result<Value<'gc2>> {
+		let parser = crate::parser::Parser::new(
+			env,
+			crate::parser::source_location::ProgramSource::Eval,
+			program.as_str(),
+		)?;
+		let program = parser.parse_program()?;
+		Vm::new(&program, env).run_entire_program_without_argv()
+	}
+
+	#[cfg(feature = "extensions")]
 	// SAFETY: The caller must ensure that the stack is properly setup for the interrupt that's being
 	// passed.
 	unsafe fn handle_interrupt(
@@ -819,6 +818,24 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 		use crate::vm::opcode::Interrupt;
 
 		match interrupt {
+			Interrupt::Use => {
+				// SAFETY: caller guarantees that the stack has at least one element for this
+				let arg = unsafe {
+					debug_assert_ne!(self.stack.len(), 0);
+					self.stack.pop().unwrap_unchecked()
+				};
+
+				let string = std::fs::read_to_string(arg.to_knstring(self.env)?.as_str())
+					.map_err(|err| Error::IoError { func: "USE", err })?;
+
+				let knstr = &crate::strings::KnStr::new(&string, self.env.opts())?;
+
+				let result = Self::run_eval(knstr, self.env)?;
+
+				self.stack.push(result);
+				Ok(())
+			}
+
 			#[cfg(feature = "stacktrace")]
 			Interrupt::Stacktrace => {
 				let stacktrace = crate::value::KnString::new(
@@ -833,11 +850,12 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 
 				Ok(())
 			}
+
 			Interrupt::Sort => {
 				// SAFETY: caller guarantees that the stack has at least one element for this
 				let arg = unsafe {
 					debug_assert_ne!(self.stack.len(), 0);
-					*self.stack.last().unwrap_unchecked()
+					self.stack.pop().unwrap_unchecked()
 				};
 
 				todo!("{:?}", arg)

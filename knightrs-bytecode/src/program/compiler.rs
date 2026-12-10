@@ -183,6 +183,15 @@ impl<'src, 'path, 'gc> Compiler<'src, 'path, 'gc> {
 		DeferredJump(deferred, when)
 	}
 
+	// SAFETY: `interrupt`'s stack must already have been setup before this is called.
+	#[cfg(feature = "extensions")]
+	pub unsafe fn interupt(&mut self, interrupt: crate::vm::opcode::Interrupt) {
+		// SAFETY: `Interrupt` takes an offset, and is `interrupt as usize` by definition
+		unsafe {
+			self.opcode_with_offset(Opcode::Interrupt, interrupt as usize);
+		}
+	}
+
 	// SAFETY: `opcode` must take an offset and `offset` must be a valid offset for it.
 	pub unsafe fn opcode_with_offset(&mut self, opcode: Opcode, offset: usize) {
 		debug_assert!(opcode.takes_offset());

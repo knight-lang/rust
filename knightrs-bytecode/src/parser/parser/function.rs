@@ -290,6 +290,16 @@ impl Function {
 			}
 
 			#[cfg(feature = "extensions")]
+			'U' if parser.opts().extensions.functions.r#use => {
+				parse_argument(parser, &start, 'U', 1)?;
+				// SAFETY: We've already parsed the use argument.
+				unsafe {
+					parser.compiler.interupt(Interrupt::Use);
+				}
+				Ok(true)
+			}
+
+			#[cfg(feature = "extensions")]
 			'X' if parser.opts().extensions.syntax.string_interpolation
 				&& parser.advance_if('"').is_some() =>
 			{
@@ -402,16 +412,17 @@ impl Function {
 				}
 				#[cfg(feature = "stacktrace")]
 				"STACKTRACE" if parser.opts().extensions.functions.xstacktrace => {
-					// SAFETY: opcode takes offsets, and they are the list
+					// SAFETY: Stacktrace does not take an argument
 					unsafe {
-						parser.compiler.opcode_with_offset(Opcode::Interrupt, Interrupt::Stacktrace as _);
+						parser.compiler.interupt(Interrupt::Stacktrace);
 					}
 					Ok(true)
 				}
 				"SORT" if parser.opts().extensions.functions.xsort => {
 					parse_argument(parser, &start, 'X', 1)?; // TODO: `X` sucks here.
+																		  // SAFETY: argument is already on the stack
 					unsafe {
-						parser.compiler.opcode_with_offset(Opcode::Interrupt, Interrupt::Sort as _);
+						parser.compiler.interupt(Interrupt::Sort);
 					}
 					Ok(true)
 				}

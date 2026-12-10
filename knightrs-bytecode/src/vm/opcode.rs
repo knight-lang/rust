@@ -100,6 +100,7 @@ pub enum Interrupt {
 	#[cfg(feature = "stacktrace")]
 	Stacktrace,
 	Sort,
+	Use,
 }
 
 impl Opcode {
@@ -206,6 +207,7 @@ impl Interrupt {
 				feature = "stacktrace" => interrupt == Self::Stacktrace as _,
 				_ => false
 			} || interrupt == Self::Sort as _
+				|| interrupt == Self::Use as _
 		);
 
 		// SAFETY: `Interrupt` is `#[repr(usize)]`, and the caller ensures that `interrupt` is

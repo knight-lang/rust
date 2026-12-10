@@ -179,19 +179,22 @@ pub struct Types {
 #[cfg(feature = "extensions")]
 #[derive(Debug, Default, Clone)]
 pub struct Functions {
-	/// Enables the `EVAL` extension
+	/// Enables the `EVAL` function
 	pub eval: bool,
 
-	/// Enables the `VALUE` extension
+	/// Enables the `VALUE` function
 	pub value: bool,
 
-	/// Enables the `` ` `` extension
+	/// Enables the `` ` `` function
 	pub system: bool,
 
-	/// Enables the `` XSTACKTRACE `` extension
+	/// Enables the `USE` function
+	pub r#use: bool,
+
+	/// Enables the `` XSTACKTRACE `` function
 	pub xstacktrace: bool,
 
-	/// Enables the `` XSORT `` extension
+	/// Enables the `` XSORT `` function
 	pub xsort: bool,
 }
 
