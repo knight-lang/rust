@@ -31,7 +31,7 @@ struct Cli {
 	/// The expression to execute; multiple may be provided, and are run in-order.
 	///
 	/// Mutually exclusive with `file`.
-	#[arg(short, long, overrides_with = "file")]
+	#[arg(short, long, overrides_with = "file", allow_hyphen_values = true)]
 	expression: Vec<String>,
 
 	/// The list of files to read programs from. Mutually exclusive with `-e`.
