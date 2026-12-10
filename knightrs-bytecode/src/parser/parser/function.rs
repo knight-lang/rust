@@ -1,7 +1,6 @@
 use crate::parser::{ParseError, ParseErrorKind, Parseable, Parser, VariableName};
 use crate::program::JumpWhen;
 use crate::vm::Opcode;
-use crate::Options;
 
 use super::SourceLocation;
 
@@ -12,10 +11,7 @@ use crate::vm::opcode::{DynamicAssignment, Interrupt};
 
 pub struct Function;
 
-fn simple_opcode_for(func: char, opts: &Options) -> Option<Opcode> {
-	#[cfg(not(feature = "extensions"))]
-	let _ = opts;
-
+fn simple_opcode_for(func: char) -> Option<Opcode> {
 	match func {
 		// arity 0
 		'P' => Some(Opcode::Prompt),
@@ -49,14 +45,6 @@ fn simple_opcode_for(func: char, opts: &Options) -> Option<Opcode> {
 
 		// arity 4
 		'S' => Some(Opcode::Set),
-
-		// Extensions
-		#[cfg(feature = "extensions")]
-		'E' if opts.extensions.functions.eval => Some(Opcode::Eval),
-		#[cfg(feature = "extensions")]
-		'V' if opts.extensions.functions.value => Some(Opcode::Value),
-		#[cfg(feature = "extensions")]
-		'`' if opts.extensions.functions.system => Some(Opcode::System),
 
 		_ => None,
 	}
@@ -187,7 +175,7 @@ impl Function {
 		let start = parser.location();
 
 		// Handle opcodes without anything special
-		if let Some(simple_opcode) = simple_opcode_for(fn_name, parser.opts()) {
+		if let Some(simple_opcode) = simple_opcode_for(fn_name) {
 			debug_assert!(!simple_opcode.takes_offset()); // no simple opcodes take offsets
 
 			for arg in 0..simple_opcode.arity() {
@@ -286,6 +274,37 @@ impl Function {
 				}
 				parser.compiler().push_constant(crate::Value::NULL);
 
+				Ok(true)
+			}
+
+			// Extensions
+			#[cfg(feature = "extensions")]
+			'E' if parser.opts().extensions.functions.eval => {
+				parse_argument(parser, &start, 'E', 1)?;
+				// SAFETY: We've already parsed the use argument.
+				unsafe {
+					parser.compiler.interupt(Interrupt::Eval);
+				}
+				Ok(true)
+			}
+
+			#[cfg(feature = "extensions")]
+			'V' if parser.opts().extensions.functions.eval => {
+				parse_argument(parser, &start, 'V', 1)?;
+				// SAFETY: We've already parsed the use argument.
+				unsafe {
+					parser.compiler.interupt(Interrupt::Variable);
+				}
+				Ok(true)
+			}
+
+			#[cfg(feature = "extensions")]
+			'`' if parser.opts().extensions.functions.eval => {
+				parse_argument(parser, &start, '`', 1)?;
+				// SAFETY: We've already parsed the use argument.
+				unsafe {
+					parser.compiler.interupt(Interrupt::System);
+				}
 				Ok(true)
 			}
 

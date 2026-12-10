@@ -33,10 +33,10 @@ pub enum Opcode {
 	Interrupt     = opcode(8, 0, true), // offset is the interrupt code ot use
 
 	// Arity 0
-	Prompt     = opcode(1, 0, false),
-	Random     = opcode(2, 0, false),
-	Dup        = opcode(3, 0, false), // doesnt have an arity cause that pops
-	Dump       = opcode(5, 0, false), // special-cased in `function.rs` so it doesn't pop.
+	Prompt  = opcode(1, 0, false),
+	Random  = opcode(2, 0, false),
+	Dup     = opcode(3, 0, false), // doesnt have an arity cause that pops
+	Dump    = opcode(5, 0, false), // special-cased in `function.rs` so it doesn't pop.
 
 	// Arity 1
 	#[cfg(feature = "stacktrace")]
@@ -55,13 +55,6 @@ pub enum Opcode {
 	Head   = opcode(9, 1, false),
 	Tail   = opcode(10, 1, false),
 	Pop    = opcode(11, 1, false),
-
-	#[cfg(feature = "extensions")]
-	Eval   = opcode(12, 1, false),
-	#[cfg(feature = "extensions")]
-	Value  = opcode(13, 1, false),
-	#[cfg(feature = "extensions")]
-	System = opcode(14, 1, false),
 
 	// Arity 2
 	Add           = opcode(0, 2, false),
@@ -97,10 +90,24 @@ pub enum DynamicAssignment {
 #[repr(usize)]
 #[non_exhaustive]
 pub enum Interrupt {
+	/// `EVAL` --- evaluate an argument as Knight code.
+	Eval,
+
+	/// `VARIABLE` --- lookup a variable by name.
+	Variable,
+
+	/// `` ` `` --- execute a shell command and return stdout.
+	System,
+
+	/// `USE` ---load a file and evaluate it as Knight code.
+	Use,
+
+	/// `XSTACKTRACE` --- print a stacktrace
 	#[cfg(feature = "stacktrace")]
 	Stacktrace,
+
+	/// `XSORT` --- sort an argument
 	Sort,
-	Use,
 }
 
 impl Opcode {
@@ -159,10 +166,7 @@ impl Opcode {
 				|| byte == Self::Pop as u8
 				|| cfg_select! {
 						feature = "extensions" => {
-							   byte == Self::Eval as u8
-							|| byte == Self::Value as u8
-							|| byte == Self::System as u8
-							|| byte == Self::SetDynamicVar as u8
+							byte == Self::SetDynamicVar as u8
 							|| byte == Self::AssignDynamic as u8
 							|| byte == Self::Interrupt as u8
 						},
@@ -203,11 +207,15 @@ impl Interrupt {
 	#[must_use]
 	pub unsafe fn from_usize_unchecked(interrupt: usize) -> Self {
 		debug_assert!(
-			cfg_select! {
-				feature = "stacktrace" => interrupt == Self::Stacktrace as _,
-				_ => false
-			} || interrupt == Self::Sort as _
+			interrupt == Self::Eval as _
+				|| interrupt == Self::Variable as _
+				|| interrupt == Self::System as _
 				|| interrupt == Self::Use as _
+				|| cfg_select! {
+					feature = "stacktrace" => interrupt == Self::Stacktrace as _,
+					_ => false
+				}
+				|| interrupt == Self::Sort as _
 		);
 
 		// SAFETY: `Interrupt` is `#[repr(usize)]`, and the caller ensures that `interrupt` is

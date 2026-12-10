@@ -695,58 +695,6 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 					}
 					_ => todo!("{:?}", offset),
 				},
-
-				// TODO: the `vm` evals in its entirely own vm, which isnt what we wnat
-				#[cfg(feature = "extensions")]
-				Opcode::Eval => {
-					let arg = unsafe { arg![0] };
-					dprint!("EVAL {arg:?}");
-
-					let program = arg.to_knstring(self.env)?;
-					let value = Self::run_eval(&program, self.env)?;
-					unsafe {
-						push_no_resize!(value);
-					}
-				}
-
-				#[cfg(feature = "extensions")]
-				Opcode::System => {
-					let arg = unsafe { arg![0] };
-					dprint!("` {arg:?}");
-
-					let cmd = arg.to_knstring(self.env)?;
-					let stdout = self.env.system(&cmd)?;
-
-					// TODO: is this actually safe?
-					unsafe {
-						let output = Value::from(stdout.assume_used());
-						push_no_resize!(output);
-					}
-				}
-
-				#[cfg(feature = "extensions")]
-				Opcode::Value => {
-					let arg = unsafe { arg![0] };
-					dprint!("VALUE {arg:?}");
-
-					let variable_name = arg.to_knstring(self.env)?;
-
-					let varname = VariableName::new(&variable_name, self.env.opts())
-						.map_err(|err| crate::Error::Todo(err.to_string()))?;
-
-					let value = if let Some(compiletime_variable_offset) =
-						self.program.variable_index(&varname)
-					{
-						// SAFETY: `variable_index` ensures it always returns a valid index., i think
-						unsafe { self.get_variable(compiletime_variable_offset)? }
-					} else {
-						*self
-							.dynamic_variables
-							.get(&varname)
-							.ok_or_else(|| crate::Error::UndefinedVariable(varname.become_owned()))?
-					};
-					self.stack.push(value);
-				}
 			}
 		}
 	}
@@ -818,12 +766,60 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 		use crate::vm::opcode::Interrupt;
 
 		match interrupt {
+			// TODO: the `vm` evals in its entirely own vm, which isnt what we wnat
+			Interrupt::Eval => {
+				let arg = self.stack.pop().unwrap();
+				// dprint!("EVAL {arg:?}");
+
+				let program = arg.to_knstring(self.env)?;
+				let value = Self::run_eval(&program, self.env)?;
+
+				self.stack.push(value);
+				Ok(())
+			}
+
+			Interrupt::System => {
+				let arg = self.stack.pop().unwrap();
+				// dprint!("` {arg:?}");
+
+				let cmd = arg.to_knstring(self.env)?;
+				let stdout = self.env.system(&cmd)?;
+
+				// TODO: is this actually safe?
+				unsafe {
+					let output = Value::from(stdout.assume_used());
+					self.stack.push(output);
+				}
+				Ok(())
+			}
+
+			Interrupt::Variable => {
+				let arg = self.stack.pop().unwrap();
+				// dprint!("VALUE {arg:?}");
+
+				let variable_name = arg.to_knstring(self.env)?;
+
+				let varname = VariableName::new(&variable_name, self.env.opts())
+					.map_err(|err| crate::Error::Todo(err.to_string()))?;
+
+				let value =
+					if let Some(compiletime_variable_offset) = self.program.variable_index(&varname) {
+						// SAFETY: `variable_index` ensures it always returns a valid index., i think
+						unsafe { self.get_variable(compiletime_variable_offset)? }
+					} else {
+						*self
+							.dynamic_variables
+							.get(&varname)
+							.ok_or_else(|| crate::Error::UndefinedVariable(varname.become_owned()))?
+					};
+				self.stack.push(value);
+
+				Ok(())
+			}
+
 			Interrupt::Use => {
-				// SAFETY: caller guarantees that the stack has at least one element for this
-				let arg = unsafe {
-					debug_assert_ne!(self.stack.len(), 0);
-					self.stack.pop().unwrap_unchecked()
-				};
+				let arg = self.stack.pop().unwrap();
+				// dprint!("USE {arg:?}");
 
 				let string = std::fs::read_to_string(arg.to_knstring(self.env)?.as_str())
 					.map_err(|err| Error::IoError { func: "USE", err })?;
@@ -844,6 +840,8 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 					self.env.gc(),
 				)?;
 
+				// dprint!("XSTACKTRACE");
+
 				unsafe {
 					stacktrace.with_inner(|inner| self.stack.push(inner.into()));
 				}
@@ -853,10 +851,8 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 
 			Interrupt::Sort => {
 				// SAFETY: caller guarantees that the stack has at least one element for this
-				let arg = unsafe {
-					debug_assert_ne!(self.stack.len(), 0);
-					self.stack.pop().unwrap_unchecked()
-				};
+				let arg = self.stack.pop().unwrap();
+				// dprint!("XSORT {arg:?}");
 
 				todo!("{:?}", arg)
 			}
