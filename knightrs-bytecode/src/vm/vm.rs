@@ -463,6 +463,7 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 							arg.as_block().and_then(|block| self.block_name_at(block.inner().0 as _))
 						{
 							dprint!("CALL {name}");
+							let _ = name;
 							break;
 						}
 
@@ -818,6 +819,7 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 		use crate::vm::opcode::Interrupt;
 
 		match interrupt {
+			#[cfg(feature = "stacktrace")]
 			Interrupt::Stacktrace => {
 				let stacktrace = crate::value::KnString::new(
 					self.stacktrace().to_string(),

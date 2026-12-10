@@ -72,7 +72,7 @@ fn parse_argument<'path>(
 		Err(err)
 			if matches!(err.kind, ParseErrorKind::EmptySource)
 				|| cfg_select! {
-					feature = "extensions" => matches!(err.kind, ParseErrorKind::UnmatchedClosingParen),
+					feature = "check-parens" => matches!(err.kind, ParseErrorKind::UnmatchedClosingParen),
 					_ => false
 				} =>
 		{

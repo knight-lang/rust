@@ -97,6 +97,7 @@ pub enum DynamicAssignment {
 #[repr(usize)]
 #[non_exhaustive]
 pub enum Interrupt {
+	#[cfg(feature = "stacktrace")]
 	Stacktrace,
 	Sort,
 }
@@ -200,7 +201,12 @@ impl Interrupt {
 	#[cfg_attr(not(debug_assertions), inline)]
 	#[must_use]
 	pub unsafe fn from_usize_unchecked(interrupt: usize) -> Self {
-		debug_assert!(interrupt == Self::Stacktrace as usize || interrupt == Self::Sort as usize);
+		debug_assert!(
+			cfg_select! {
+				feature = "stacktrace" => interrupt == Self::Stacktrace as _,
+				_ => false
+			} || interrupt == Self::Sort as _
+		);
 
 		// SAFETY: `Interrupt` is `#[repr(usize)]`, and the caller ensures that `interrupt` is
 		// actually a valid opcode, so this transmutation is safe.
