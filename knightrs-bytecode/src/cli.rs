@@ -1,12 +1,11 @@
-#![allow(unused)] // tmeporarily
 #![allow(clippy::doc_markdown, reason = "doc comments are actually --help usages")]
 use std::path::PathBuf;
 
 mod feature;
 use feature::Feature;
 
-use clap::{error, ArgAction, CommandFactory, FromArgMatches, Parser, ValueEnum};
-use knightrs_bytecode::{parser::source_location::ProgramSource, Options};
+use clap::{error, CommandFactory, Parser};
+use knightrs_bytecode::{parser::source_location::ProgramSource, strings::Encoding, Options};
 
 const VERSION_STRING: &'static str = concat!(
 	env!("CARGO_PKG_VERSION"),
@@ -20,7 +19,14 @@ const VERSION_STRING: &'static str = concat!(
 );
 
 #[derive(Parser, Debug)]
-#[command(version, about, long_about = None, long_version = VERSION_STRING)]
+#[command(
+	version,
+	about,
+	long_about = None,
+	long_version = VERSION_STRING,
+	disable_version_flag = true,
+	override_usage = concat!(clap::crate_name!(), " [OPTIONS] (-e 'EXPRESSION' | -f 'FILE') [ARGS]...")
+)]
 struct Cli {
 	/// The expression to execute; multiple may be provided, and are run in-order.
 	///
@@ -35,7 +41,10 @@ struct Cli {
 	/// Additional arguments
 	#[arg(trailing_var_arg = true)]
 	argv: Vec<String>,
-	// .next_help_heading(heading)
+
+	// /// Displays the version
+	// #[arg(long, action = ArgAction::Version)]
+	// version: bool,
 
 	/***************************************************************************
 	 *                                  Misc                                   *
@@ -50,7 +59,7 @@ struct Cli {
 	// to Knight. Only enabled when either extensions or compliance are set,
 	// as otherwise it just defaults to uf8.
 	#[arg(long, value_enum, default_value_t)]
-	encoding: knightrs_bytecode::strings::Encoding,
+	encoding: Encoding,
 
 	/// Enable the specified feature(s). If both enabled and disabled, disabling wins.
 	#[arg(
@@ -96,9 +105,14 @@ struct Cli {
 	/// Enable all debugging features
 	///
 	/// Shorthand for `--enable=extensions`
-	#[cfg(feature = "extensions")]
+	#[cfg(feature = "debugger")]
 	#[arg(short, long)]
 	debug: bool,
+
+	/// Turn on all debugging features for `knightrs-bytecode` itself; this is an unstable flag
+	#[cfg(feature = "yydebug")]
+	#[arg(short, long)]
+	yydebug: bool,
 }
 
 pub struct CliOpts {
@@ -108,45 +122,52 @@ pub struct CliOpts {
 
 impl CliOpts {
 	pub fn from_argv() -> Self {
-		let mut command = Cli::command();
-		let matches = command.get_matches_mut();
-
-		let cli = Cli::from_arg_matches(&matches).expect("todo good error");
+		let cli = Cli::parse();
 
 		let mut options = Options::default();
 
 		// Process shorthand flags first
 		#[cfg(feature = "extensions")]
-		if matches.get_one::<bool>("extensions").copied().unwrap_or(false) {
+		if cli.extensions {
 			Feature::Extensions.set(&mut options, true);
 		}
 
 		#[cfg(feature = "compliance")]
-		if matches.get_one::<bool>("compliance").copied().unwrap_or(false)
-			|| matches.get_one::<bool>("strict_compliance").copied().unwrap_or(false)
-		{
+		if cli.compliance || cli.strict_compliance {
 			Feature::Compliance.set(&mut options, true);
 		}
 
+		#[cfg(feature = "debugger")]
+		if cli.debug {
+			Feature::Debugger.set(&mut options, true);
+		}
+
+		#[cfg(feature = "yydebug")]
+		if cli.yydebug {
+			Feature::YYDebug.set(&mut options, true);
+		}
+
 		// Process `enable` and `disable` flags explicitly
-		for feature in matches.get_many::<Feature>("enable").unwrap_or_default().copied() {
+		for feature in &cli.enable {
 			feature.set(&mut options, true);
 		}
 
-		for feature in matches.get_many::<Feature>("disable").unwrap_or_default().copied() {
+		for feature in &cli.disable {
 			feature.set(&mut options, false);
 		}
 
-		/// Handle strict compliance
-		#[cfg(all(feature = "compliance", feature = "extensions"))]
-		if matches.get_one::<bool>("strict_compliance").copied().unwrap_or(false) {
-			Feature::Extensions.set(&mut options, false);
+		// Handle strict compliance
+		#[cfg(feature = "compliance")]
+		if cli.strict_compliance {
 			options.encoding = knightrs_bytecode::strings::Encoding::Knight;
+
+			#[cfg(feature = "extensions")]
+			Feature::Extensions.set(&mut options, false);
 		}
 
-		// Now check for options
+		// Now check for `-e` or `-f`
 		if cli.expression.is_empty() && cli.file.is_empty() {
-			command
+			Cli::command()
 				.error(error::ErrorKind::MissingRequiredArgument, "either -e or a file must be given")
 				.exit();
 		}

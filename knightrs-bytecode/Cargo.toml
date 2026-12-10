@@ -57,6 +57,9 @@ compliance = ["check-variables", "check-parens"]
 # Enabling this feature exposes these internals so they can be overwritten.
 embedded = []
 
+## Enables debugging features to make handling problematic Knight programs easier
+debugger = ["stacktrace", "check-variables", "check-parens"]
+
 ## Print out stacktraces on failure.
 #
 # This is normally enabled by default because stacktraces are incredibly useful. However, when
@@ -87,8 +90,10 @@ check-parens = []
 # Add support for older Knight versions. Right now, it's just Knight 2.0.1
 older_knight_versions = []
 
+## Feature to enable debugging of knightrs-bytecode itself. Not stable.
+yydebug = ["debugger"]
+
 # TODO options
 custom-types = ["extensions"] # TODO: support custom types
 multithreaded = [] # TODO: add multithreading
-debugger = ["stacktrace", "check-variables", "check-parens"] # Add support for debugging
 

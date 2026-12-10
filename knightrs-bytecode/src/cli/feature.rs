@@ -22,8 +22,11 @@ pub enum Feature {
 	#[cfg(feature = "debugger")]
 	PrintBasicInstructions,
 
+	#[cfg(feature = "yydebug")]
+	YYDebug,
+
 	/// Print out each opcode
-	#[cfg(feature = "debugger")]
+	#[cfg(feature = "yydebug")]
 	PrintOpcodes,
 
 	/***********************************************************************************************
@@ -212,6 +215,9 @@ pub enum Feature {
 impl Feature {
 	/// Sets the relevant field(s) in `opts` to `enabled`.
 	pub fn set(self, opts: &mut Options, enabled: bool) {
+		// If no features are compiled in, there's nothing to enable
+		let _ = (&opts, enabled);
+
 		match self {
 			#[cfg(feature = "check-parens")]
 			Self::CheckParens => opts.check_parens = enabled,
@@ -225,10 +231,10 @@ impl Feature {
 			#[cfg(feature = "debugger")]
 			Self::Debugger => {
 				Self::PrintBasicInstructions.set(opts, enabled);
-				Self::PrintOpcodes.set(opts, enabled);
 
 				#[cfg(feature = "check-variables")]
 				Self::EnsureVariablesAssigned.set(opts, enabled);
+
 				#[cfg(feature = "check-parens")]
 				Self::CheckParens.set(opts, enabled);
 			}
@@ -236,7 +242,12 @@ impl Feature {
 			#[cfg(feature = "debugger")]
 			Self::PrintBasicInstructions => opts.debugger.print_each_line = enabled,
 
-			#[cfg(feature = "debugger")]
+			#[cfg(feature = "yydebug")]
+			Self::YYDebug => {
+				Self::PrintOpcodes.set(opts, enabled);
+			}
+
+			#[cfg(feature = "yydebug")]
 			Self::PrintOpcodes => opts.debugger.print_opcodes = enabled,
 
 			/*****************************************************************************************

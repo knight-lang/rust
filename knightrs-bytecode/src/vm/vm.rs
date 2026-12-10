@@ -238,7 +238,7 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 			// SAFETY: all programs are well-formed, so we know the current index is in bounds.
 			let (opcode, offset) = unsafe { self.program.opcode_at(self.current_index) };
 
-			#[cfg(feature = "debugger")]
+			#[cfg(feature = "yydebug")]
 			if self.env.opts().debugger.print_opcodes {
 				println!("[{:3?}:{opcode:08?}] {:?} ({:?})", self.current_index, offset, self.stack);
 			}

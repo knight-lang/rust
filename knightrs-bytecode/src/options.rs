@@ -40,6 +40,8 @@ pub struct Options {
 #[cfg(feature = "debugger")]
 pub struct Debugger {
 	pub print_each_line: bool,
+
+	#[cfg(feature = "yydebug")]
 	pub print_opcodes: bool,
 }
 
