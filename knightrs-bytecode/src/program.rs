@@ -11,9 +11,7 @@ use crate::vm::Opcode;
 pub use compiler::{Compilable, Compiler};
 use indexmap::IndexSet;
 use std::fmt::{self, Debug, Formatter};
-
-// todo: u32 vs u64? i did u64 bx `0x00ff_ffff` isn't a lot of offsets.
-type InstructionAndOffset = i64;
+use std::num::NonZeroU64;
 
 /// A Program represents an executable Knight program.
 ///
@@ -22,7 +20,7 @@ type InstructionAndOffset = i64;
 pub struct Program<'src, 'path, 'gc> {
 	// The code for the program. The bottom-most byte is the opcode, and when that's shifted away,
 	// the remainder is the offset.
-	code: Box<[InstructionAndOffset]>,
+	code: Box<[OpcodeAndOffset]>,
 
 	// All the constants that've been seen in the program. Used by [`Opcode::PushConstant`].
 	constants: Box<[Value<'gc>]>,
@@ -47,6 +45,54 @@ pub struct Program<'src, 'path, 'gc> {
 
 	// Needed for `'src` when debugger and stacktrace aren't enabled.
 	_ignored: (&'src (), &'path ()),
+}
+
+#[derive(Clone, Copy)]
+struct OpcodeAndOffset(NonZeroU64);
+
+impl OpcodeAndOffset {
+	fn new_without_offset(opcode: Opcode) -> Self {
+		sa::assert_eq_size!(Opcode, u8);
+		debug_assert!(!opcode.takes_offset());
+
+		debug_assert_ne!(opcode as u8, 0); // todo: is there a way to statically ensure none are zero?
+
+		// SAFETY: no opcode is `0`
+		Self(unsafe { NonZeroU64::new_unchecked(opcode as u8 as u64) })
+	}
+
+	fn new_with_offset(opcode: Opcode, offset: usize) -> Self {
+		sa::assert_eq_size!(Opcode, u8);
+		debug_assert_eq!(offset as u64, ((offset as u64) << 8) >> 8, "offset too large");
+		debug_assert!(opcode.takes_offset());
+
+		debug_assert_ne!(opcode as u8, 0); // todo: is there a way to statically ensure none are zero?
+
+		// SAFETY: no opcode is `0`, so offset doesn't matter
+		Self(unsafe { NonZeroU64::new_unchecked((offset as u64) << 8 | (opcode as u8 as u64)) })
+	}
+
+	fn opcode(self) -> Opcode {
+		// SAFETY: bottom byte is the opcode by construction, and only valid opcodes are supplied.
+		unsafe { Opcode::from_byte_unchecked(self.0.get() as u8) }
+	}
+
+	fn offset(self) -> isize {
+		(self.0.get() >> 8) as isize
+	}
+}
+
+impl Debug for OpcodeAndOffset {
+	fn fmt(&self, f: &mut Formatter) -> fmt::Result {
+		let opcode = self.opcode();
+
+		let mut tup = f.debug_tuple("OpcodeAndOffset");
+		tup.field(&opcode);
+		if opcode.takes_offset() {
+			tup.field(&self.offset());
+		}
+		tup.finish()
+	}
 }
 
 /// A type that represents a place programs can jump to.
@@ -78,7 +124,7 @@ impl Debug for Program<'_, '_, '_> {
 	/// This also decodes the bytecode contained within the [`Program`], to make it easy understand
 	/// what's happening.
 	fn fmt(&self, f: &mut Formatter) -> fmt::Result {
-		struct Bytecode<'a>(&'a [InstructionAndOffset]);
+		struct Bytecode<'a>(&'a [OpcodeAndOffset]);
 		impl Debug for Bytecode<'_> {
 			fn fmt(&self, f: &mut Formatter) -> fmt::Result {
 				if !f.alternate() {
@@ -86,14 +132,8 @@ impl Debug for Program<'_, '_, '_> {
 				}
 
 				let mut bytecode = f.debug_list();
-				for (idx, &number) in self.0.iter().enumerate() {
-					let opcode = unsafe { Opcode::from_byte_unchecked(number as u8) };
-					let offset = (number >> 0o10) as usize;
-					if opcode.takes_offset() {
-						bytecode.entry(&format!("{idx}: {opcode:?} (offset={offset})"));
-					} else {
-						bytecode.entry(&format!("{idx}: {opcode:?}"));
-					}
+				for (idx, &opcode_and_offset) in self.0.iter().enumerate() {
+					bytecode.entry(&format!("{idx}: {opcode_and_offset:?}"));
 				}
 				bytecode.finish()
 			}
@@ -118,15 +158,10 @@ impl<'src, 'path, 'gc> Program<'src, 'path, 'gc> {
 	pub unsafe fn opcode_at(&self, location: usize) -> (Opcode, usize) {
 		debug_assert!(location < self.code.len());
 
-		// SAFETY: caller ensures the locationis correct.
-		let number = *unsafe { self.code.get_unchecked(location) };
+		// SAFETY: caller ensures the location is correct.
+		let opcode_and_offset = *unsafe { self.code.get_unchecked(location) };
 
-		// SAFETY: we know as this type was constructed that all programs result
-		// in valid opcodes
-		let opcode = unsafe { Opcode::from_byte_unchecked(number as u8) };
-		let location = (number >> 0o10) as usize;
-
-		(opcode, location)
+		(opcode_and_offset.opcode(), opcode_and_offset.offset() as usize)
 	}
 
 	pub unsafe fn mark(&self) {

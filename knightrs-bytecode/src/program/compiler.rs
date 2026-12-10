@@ -1,4 +1,4 @@
-use super::{DeferredJump, InstructionAndOffset, JumpIndex, JumpWhen, Program};
+use super::{DeferredJump, JumpIndex, JumpWhen, OpcodeAndOffset, Program};
 use crate::gc::Gc;
 use crate::options::Options;
 use crate::parser::{ParseError, ParseErrorKind, SourceLocation, VariableName};
@@ -21,9 +21,8 @@ pub unsafe trait Compilable<'src, 'path, 'gc> {
 
 /// A Compiler is used to construct [`Program`]s, which are then run via the [`Vm`](crate::Vm).
 pub struct Compiler<'src, 'path, 'gc> {
-	// The current code so far; The bottom-most byte is the opcode, and when that's shifted away, the
-	// remainder is the offset.
-	code: Vec<InstructionAndOffset>,
+	// The code so far
+	code: Vec<Option<OpcodeAndOffset>>,
 
 	#[allow(unused)] // it'll be actually used later
 	gc: &'gc Gc,
@@ -53,10 +52,6 @@ pub struct Compiler<'src, 'path, 'gc> {
 
 	// Needed for when `stacktrace` is disabled
 	_ignored: &'path (),
-}
-
-fn code_from_opcode_and_offset(opcode: Opcode, offset: usize) -> InstructionAndOffset {
-	opcode as InstructionAndOffset | (offset as InstructionAndOffset) << 0o10
 }
 
 // TODO: Make a "build-a-block" function
@@ -116,13 +111,23 @@ impl<'src, 'path, 'gc> Compiler<'src, 'path, 'gc> {
 			self.opcode_without_offset(Opcode::Return);
 		}
 
+		// make sure `Option<OpcodeAndOffset>` and `OpcodeAndOffset` itself are identical,
+		// so we can transmute them.
+		sa::assert_eq_size!(Option<OpcodeAndOffset>, OpcodeAndOffset);
+		sa::assert_eq_align!(Option<OpcodeAndOffset>, OpcodeAndOffset);
+
 		#[cfg(debug_assertions)]
-		for &opcode in self.code.iter() {
-			debug_assert_ne!(opcode, 0, "deferred jump which was never un-deferred encountered.");
+		for opcode in &self.code {
+			let _ = opcode.expect("deferred jump which was never un-deferred encountered.");
 		}
 
+		// SAFETY: we're guaranteed by the caller that all deferred jumps have been jumped to, this
+		// there aren't any `None`s left.
+		// TODO: transmute or something?
+		let code = self.code.into_iter().map(|o| unsafe { o.unwrap_unchecked() }).collect();
+
 		Program {
-			code: self.code.into_boxed_slice(),
+			code,
 			constants: self.constants.into_boxed_slice(),
 			variables: self.variables,
 
@@ -179,7 +184,7 @@ impl<'src, 'path, 'gc> Compiler<'src, 'path, 'gc> {
 	/// the deferred jump is.
 	pub fn defer_jump(&mut self, when: JumpWhen) -> DeferredJump {
 		let deferred = self.code.len();
-		self.code.push(0);
+		self.code.push(None);
 		DeferredJump(deferred, when)
 	}
 
@@ -194,17 +199,12 @@ impl<'src, 'path, 'gc> Compiler<'src, 'path, 'gc> {
 
 	// SAFETY: `opcode` must take an offset and `offset` must be a valid offset for it.
 	pub unsafe fn opcode_with_offset(&mut self, opcode: Opcode, offset: usize) {
-		debug_assert!(opcode.takes_offset());
-
-		// No need to check if `offset as InstructionAndOffset`'s topbit is nonzero, as that's so massive it'll never happen
-		self.code.push(code_from_opcode_and_offset(opcode, offset));
+		self.code.push(Some(OpcodeAndOffset::new_with_offset(opcode, offset)));
 	}
 
 	// SAFETY: `opcode` mustn't take an offset
 	pub unsafe fn opcode_without_offset(&mut self, opcode: Opcode) {
-		debug_assert!(!opcode.takes_offset());
-
-		self.code.push(code_from_opcode_and_offset(opcode, 0)); // any offset'll do, it's ignored
+		self.code.push(Some(OpcodeAndOffset::new_without_offset(opcode)));
 	}
 
 	pub fn push_constant(&mut self, value: Value<'gc>) {
@@ -306,7 +306,7 @@ impl DeferredJump {
 
 	/// Reify `self` by jumping to the position `index` in `compiler`.
 	pub unsafe fn jump_to(self, compiler: &mut Compiler<'_, '_, '_>, index: JumpIndex) {
-		assert_eq!(0, compiler.code[self.0]);
+		debug_assert!(compiler.code[self.0].is_none());
 
 		let opcode = match self.1 {
 			JumpWhen::True => Opcode::JumpIfTrue,
@@ -314,6 +314,6 @@ impl DeferredJump {
 			JumpWhen::Always => Opcode::Jump,
 		};
 
-		compiler.code[self.0] = code_from_opcode_and_offset(opcode, index.0);
+		compiler.code[self.0] = Some(OpcodeAndOffset::new_with_offset(opcode, index.0));
 	}
 }
