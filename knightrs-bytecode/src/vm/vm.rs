@@ -240,7 +240,7 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 
 			#[cfg(feature = "yydebug")]
 			if self.env.opts().debugger.print_opcodes {
-				println!("[{:3?}:{opcode:08?}] {:?} ({:?})", self.current_index, offset, self.stack);
+				eprintln!("[{:3?}:{opcode:08?}] {:?} ({:?})", self.current_index, offset, self.stack);
 			}
 
 			#[cfg(feature = "debugger")]

@@ -15,7 +15,7 @@ rand = "0.8"
 clap = { version = "4.5.39", features = ["derive", "cargo"], optional = true }
 
 [features]
-default = ["clap", "normal"]
+default = ["clap", "check-variables"]
 unstable-doc-cfg = ["extensions", "compliance", "debugger", "embedded"]
 
 ## The normal features that most usages of knights will need.
