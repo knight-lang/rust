@@ -24,20 +24,6 @@ macro_rules! bug {
 	}
 }
 
-#[allow(unused)] // TODO
-macro_rules! cfg_expr {
-	(feature = $feature:literal, $ift:expr, $iff:expr) => {{
-		#[cfg(feature = $feature)]
-		{
-			$ift
-		}
-		#[cfg(not(feature = $feature))]
-		{
-			$iff
-		}
-	}};
-}
-
 mod container;
 pub mod env;
 pub mod error;
