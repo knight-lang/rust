@@ -1,6 +1,5 @@
 use crate::iseq::instruction::Offset;
 use crate::iseq::{Context, ISeq, Instruction, Opcode};
-use crate::parser::{SourceLocation, VariableName};
 use crate::Value;
 
 pub struct Compiler<'src, 'ctx, 'gc, 'path, 'opts> {
@@ -12,12 +11,12 @@ pub struct Compiler<'src, 'ctx, 'gc, 'path, 'opts> {
 
 	// The name of the sequence, if given
 	#[cfg(feature = "named-blocks")]
-	name: Option<VariableName<'src>>,
+	name: Option<crate::parser::VariableName<'src>>,
 
 	// Mapping of `code` indexes into the source location, used for printing stacktraces. Only the
 	// first bytecode from each line is added.
 	#[cfg(feature = "stacktrace")]
-	source_lines: std::collections::HashMap<CodeIndex, SourceLocation<'path>>,
+	source_lines: std::collections::HashMap<CodeIndex, crate::parser::SourceLocation<'path>>,
 
 	// for when named blocks isnt working
 	_ignored: &'path (),
@@ -69,7 +68,10 @@ impl<'src, 'ctx, 'path, 'gc, 'opts> Compiler<'src, 'ctx, 'gc, 'path, 'opts> {
 
 	/// Sets the name of the resulting [`ISeq`], returning the previous one (if any).
 	#[cfg(feature = "named-blocks")]
-	pub fn set_name(&mut self, name: VariableName<'src>) -> Option<VariableName<'src>> {
+	pub fn set_name(
+		&mut self,
+		name: crate::parser::VariableName<'src>,
+	) -> Option<crate::parser::VariableName<'src>> {
 		self.name.replace(name)
 	}
 
@@ -79,7 +81,7 @@ impl<'src, 'ctx, 'path, 'gc, 'opts> Compiler<'src, 'ctx, 'gc, 'path, 'opts> {
 	/// the opcode is inserted. Since [`ISeq`] should never be empty, there should thus always be at
 	/// least one (at index 0)
 	#[cfg(feature = "stacktrace")]
-	pub fn record_source_location(&mut self, loc: SourceLocation<'path>) {
+	pub fn record_source_location(&mut self, loc: crate::parser::SourceLocation<'path>) {
 		let old = self.source_lines.insert(self.current_index(), loc);
 		debug_assert!(old.is_none(), "already inserted {loc:?} at {old:?}");
 	}

@@ -1,11 +1,8 @@
-#![cfg_attr(debug_assertions, allow(unused))]
-
 mod compiler;
 mod context;
 mod instruction;
 mod opcode;
 
-use crate::parser::{SourceLocation, VariableName};
 use compiler::Compiler;
 use context::Context;
 use instruction::Instruction;
@@ -16,6 +13,7 @@ pub struct ExecutionContext {
 }
 
 /// An instruction sequence: A piece of code to be executed.
+#[cfg_attr(debug_assertions, allow(unused))]
 pub struct ISeq<'src, 'ctx, 'gc, 'path, 'opts> {
 	// The code for the program.
 	code: Box<[Instruction]>,
@@ -25,11 +23,12 @@ pub struct ISeq<'src, 'ctx, 'gc, 'path, 'opts> {
 
 	// The name of the sequence, if given
 	#[cfg(feature = "named-blocks")]
-	name: Option<VariableName<'src>>,
+	name: Option<crate::parser::VariableName<'src>>,
 
 	// Lines corresponding to offsets into the instruction sequence
 	#[cfg(feature = "stacktrace")]
-	source_lines: std::collections::HashMap<compiler::CodeIndex, SourceLocation<'path>>,
+	source_lines:
+		std::collections::HashMap<compiler::CodeIndex, crate::parser::SourceLocation<'path>>,
 
 	_ignored: &'path (), // for when stacktrace is disabled
 }

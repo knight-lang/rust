@@ -100,7 +100,8 @@ impl Instruction {
 	/// Fetches the [`Offset`].
 	#[must_use]
 	pub const fn offset(self) -> Offset {
-		let offset_repr = (self.0.get() >> 8);
+		let offset_repr = self.0.get() >> 8;
+
 		// SAFETY: We're guaranteed it fits because we're shifting it already
 		unsafe { Offset::new_unchecked(offset_repr) }
 	}

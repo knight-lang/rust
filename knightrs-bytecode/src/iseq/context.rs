@@ -34,14 +34,7 @@ impl<'src, 'gc, 'opts> Context<'src, 'gc, 'opts> {
 	}
 
 	/// Returns the unique index correlating to the variable `name`
-	pub fn variable_index(
-		&mut self,
-		name: VariableName<'src>,
-		opts: &Options,
-	) -> Result<usize, ParseErrorKind> {
-		#[cfg(not(feature = "compliance"))]
-		let _ = opts;
-
+	pub fn variable_index(&mut self, name: VariableName<'src>) -> Result<usize, ParseErrorKind> {
 		let mut vars = self.variables.borrow_mut();
 
 		if let Some(index) = vars.get_index_of(&name) {
@@ -51,9 +44,12 @@ impl<'src, 'gc, 'opts> Context<'src, 'gc, 'opts> {
 		let index = vars.len();
 
 		#[cfg(feature = "compliance")]
-		if opts.compliance.variable_count && index > crate::vm::MAX_VARIABLE_COUNT {
+		if self.opts.compliance.variable_count && index > crate::vm::MAX_VARIABLE_COUNT {
 			return Err(ParseErrorKind::TooManyVariables);
 		}
+
+		#[cfg(not(feature = "compliance"))]
+		let _ = self.opts; // prevent unused warning
 
 		vars.insert(name);
 		Ok(index)
