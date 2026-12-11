@@ -27,6 +27,7 @@ macro_rules! bug {
 mod container;
 pub mod env;
 pub mod error;
+pub mod iseq;
 // #[warn(unused)]
 pub mod gc;
 pub mod options;
