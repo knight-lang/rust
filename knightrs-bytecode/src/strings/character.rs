@@ -15,7 +15,7 @@ impl Character {
 	/// Creates a new `Character`, returning `None` if the given `chr` is not valid in
 	/// the encoding (cf [`Encoding::is_char_valid`]).
 	#[must_use]
-	pub const fn new(chr: char, encoding: &Encoding) -> Option<Self> {
+	pub const fn new(chr: char, encoding: Encoding) -> Option<Self> {
 		// no `bool::then_some` cause not const-stable.
 		if encoding.is_char_valid(chr) {
 			Some(Self(chr))

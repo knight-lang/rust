@@ -79,6 +79,25 @@ impl Encoding {
 	/// compliance.
 	#[cfg_attr(not(feature = "compliance"), inline)] // inline it when it can never fail.
 	pub const fn validate(self, source: &str) -> Result<(), EncodingError> {
+		#[cfg(any(feature = "compliance", feature = "extensions"))]
+		fn check_src_bytes(encoding: Encoding, source: &str) -> Result<(), EncodingError> {
+			let mut position = 0;
+			let bytes = source.as_bytes();
+
+			// Gotta do it this way b/c we're in a const function
+			while position < bytes.len() {
+				let character = bytes[position] as char;
+
+				if !encoding.is_char_valid(character) {
+					return Err(EncodingError { encoding, position, character });
+				}
+
+				position += 1;
+			}
+
+			Ok(())
+		}
+
 		match self {
 			// All `str`s are valid utf8, so nothign to check
 			Self::Utf8 => {
@@ -87,24 +106,11 @@ impl Encoding {
 			}
 
 			// Ascii and Knight though, have to check
+			#[cfg(feature = "extensions")]
+			Self::Ascii => check_src_bytes(self, source),
+
 			#[cfg(feature = "compliance")]
-			Self::Ascii | Self::Knight => {
-				let mut position = 0;
-				let bytes = source.as_bytes();
-
-				// Gotta do it this way b/c we're in a const function
-				while position < bytes.len() {
-					let character = bytes[position] as char;
-
-					if !self.is_char_valid(character) {
-						return Err(EncodingError { encoding: self, position, character });
-					}
-
-					position += 1;
-				}
-
-				Ok(())
-			}
+			Self::Knight => check_src_bytes(self, source),
 		}
 	}
 }

@@ -7,7 +7,7 @@ use feature::Feature;
 use clap::{error, CommandFactory, Parser};
 use knightrs_bytecode::{parser::source_location::ProgramSource, strings::Encoding, Options};
 
-const VERSION_STRING: &'static str = concat!(
+const VERSION_STRING: &str = concat!(
 	env!("CARGO_PKG_VERSION"),
 	" ",
 	cfg_select! { debug_assertions => "(debug)", _ => "(release)" },

@@ -29,7 +29,7 @@ impl Debug for KnStr {
 
 impl Default for &KnStr {
 	fn default() -> Self {
-		&KnStr::new_unvalidated("")
+		KnStr::new_unvalidated("")
 	}
 }
 

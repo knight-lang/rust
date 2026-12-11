@@ -828,7 +828,7 @@ impl<'gc> Value<'gc> {
 		Err(Error::TypeError { type_name: self.type_name(), function: "SET" })
 	}
 
-	const fn repr(&self) -> u64 {
+	const fn repr(self) -> u64 {
 		// safety: all permutations are valid `u64`s
 		unsafe { self.0.repr }
 	}

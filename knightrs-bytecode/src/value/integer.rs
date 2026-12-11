@@ -367,7 +367,7 @@ impl Integer {
 		u32::try_from(self.0)
 			.ok()
 			.and_then(char::from_u32)
-			.and_then(|chr| Character::new(chr, &opts.encoding))
+			.and_then(|chr| Character::new(chr, opts.encoding))
 			.ok_or(IntegerError::NotAValidChar(self, opts.encoding))
 	}
 

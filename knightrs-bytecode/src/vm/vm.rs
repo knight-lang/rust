@@ -459,6 +459,7 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 					let arg = unsafe { arg![0] };
 
 					// I wish there were gotos in rust sometimes...
+					#[allow(clippy::never_loop)] // until this is cleaned up
 					loop {
 						#[cfg(feature = "stacktrace")]
 						if let Some(name) =
