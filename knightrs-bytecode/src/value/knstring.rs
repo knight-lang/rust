@@ -376,10 +376,10 @@ impl<'gc> KnString<'gc> {
 	pub fn head(&self, gc: &'gc Gc) -> crate::Result<GcRoot<'gc, Self>> {
 		let mut buf = [0; 4];
 		let head_string = self
-			.as_str()
 			.chars()
 			.next()
 			.ok_or(crate::Error::DomainError("empty string for head"))?
+			.inner()
 			.encode_utf8(&mut buf);
 
 		// COMPLIANCE: Came from a valid encoding, and length is only 4 max.
@@ -387,36 +387,34 @@ impl<'gc> KnString<'gc> {
 	}
 
 	pub fn tail(&self, gc: &'gc Gc) -> crate::Result<GcRoot<'gc, Self>> {
-		let mut chars = self.as_str().chars();
+		let mut chars = self.chars();
 		if chars.next().is_none() {
 			return Err(crate::Error::DomainError("empty string for tail"));
 		}
 
 		// COMPLIANCE: Came from a valid encoding, and length is strictly less
 		// than `self`, which is a valid length.
-		Ok(Self::from_knstr(KnStr::new_unvalidated(chars.as_str()), gc))
+		Ok(Self::from_knstr(chars.as_knstr(), gc))
 	}
 
 	pub fn ord(&self) -> crate::Result<Integer> {
-		let first =
-			self.as_str().chars().next().ok_or(crate::Error::DomainError("empty string for head"))?;
-
-		// Compliance: maximum `char` is far smaller than an int max
-		Ok(Integer::new_unvalidated(first as _))
+		self
+			.chars()
+			.next()
+			.map(Integer::from)
+			.ok_or(crate::Error::DomainError("empty string for head"))
 	}
 
 	pub fn try_get<I>(&self, index: I, gc: &'gc Gc) -> crate::Result<GcRoot<'gc, Self>>
 	where
 		I: SliceIndex<str, Output = str>,
 	{
-		let rest = self
-			.as_str()
-			.get(index)
-			.ok_or(crate::Error::DomainError("invalid args for get for str"))?;
+		let rest =
+			self.get(index).ok_or(crate::Error::DomainError("invalid args for get for str"))?;
 
 		// COMPLIANCE: Came from a valid encoding, and length is less than or
 		// equal to that of `self`, which is a valid length.
-		Ok(Self::from_knstr(KnStr::new_unvalidated(rest), gc))
+		Ok(Self::from_knstr(rest, gc))
 	}
 
 	pub fn try_set(
@@ -429,11 +427,10 @@ impl<'gc> KnString<'gc> {
 	) -> crate::Result<GcRoot<'gc, Self>> {
 		// TODO: optimize this
 		let mut s = String::new();
-		let mut chars = self.as_str().chars();
-
-		s.push_str(&chars.by_ref().take(start).collect::<String>());
+		s.push_str(self.get(..=start).expect("oops?").as_str());
 		s.push_str(repl.as_str());
-		s.push_str(&chars.skip(len).collect::<String>());
+		s.push_str(self.get(start + len..).expect("oops?").as_str());
+
 		Ok(Self::new(s, opts, gc)?)
 	}
 }

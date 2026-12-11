@@ -501,3 +501,10 @@ impl<'gc> ToList<'gc> for Integer {
 		Ok(List::new_unvalidated(digits, env.gc()))
 	}
 }
+
+impl From<Character> for Integer {
+	fn from(character: Character) -> Self {
+		// COMPLIANCE: maximum `char` is far smaller than int max
+		Self::new_unvalidated(character.inner() as _)
+	}
+}
