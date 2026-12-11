@@ -134,7 +134,7 @@ impl Opcode {
 	/// The caller must ensure that `byte` corresponds to a valid [`Opcode`] representation.
 	#[cfg_attr(not(debug_assertions), inline)]
 	#[must_use]
-	pub unsafe fn from_byte_unchecked(byte: u8) -> Self {
+	pub const unsafe fn from_byte_unchecked(byte: u8) -> Self {
 		debug_assert!(
 			// Builtins
 			byte == Self::PushConstant as u8
@@ -205,7 +205,7 @@ impl Interrupt {
 	/// The caller must ensure that `interrupt` corresponds to a valid [`Interrupt`] representation.
 	#[cfg_attr(not(debug_assertions), inline)]
 	#[must_use]
-	pub unsafe fn from_usize_unchecked(interrupt: usize) -> Self {
+	pub const unsafe fn from_usize_unchecked(interrupt: usize) -> Self {
 		debug_assert!(
 			interrupt == Self::Eval as _
 				|| interrupt == Self::Variable as _
