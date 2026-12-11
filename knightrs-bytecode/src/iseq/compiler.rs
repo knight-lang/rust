@@ -11,11 +11,13 @@ pub struct Compiler<'src, 'ctx, 'gc, 'path, 'opts> {
 	context: &'ctx Context<'src, 'gc, 'opts>,
 
 	// The name of the sequence, if given
-	#[cfg(feature = "named-blocks")] // idk what extension, but something surely? named blocks?
+	#[cfg(feature = "named-blocks")]
 	name: Option<VariableName<'src>>,
 
-	#[cfg(feature = "named-blocks")] // idk what extension, but something surely? named blocks?
-	src_location: Option<SourceLocation<'path>>,
+	// Mapping of `code` indexes into the source location, used for printing stacktraces. Only the
+	// first bytecode from each line is added.
+	#[cfg(feature = "stacktrace")]
+	source_lines: std::collections::HashMap<CodeIndex, SourceLocation<'path>>,
 
 	// for when named blocks isnt working
 	_ignored: &'path (),
@@ -54,12 +56,32 @@ impl<'src, 'ctx, 'path, 'gc, 'opts> Compiler<'src, 'ctx, 'gc, 'path, 'opts> {
 		Self {
 			code: Vec::new(),
 			context,
+
 			#[cfg(feature = "named-blocks")]
 			name: None,
-			#[cfg(feature = "named-blocks")]
-			src_location: None,
+
+			#[cfg(feature = "stacktrace")]
+			source_lines: std::collections::HashMap::default(),
+
 			_ignored: &(),
 		}
+	}
+
+	/// Sets the name of the resulting [`ISeq`], returning the previous one (if any).
+	#[cfg(feature = "named-blocks")]
+	pub fn set_name(&mut self, name: VariableName<'src>) -> Option<VariableName<'src>> {
+		self.name.replace(name)
+	}
+
+	/// Indicates that a new line of code, located at `loc`, is about to begin.
+	///
+	/// This should be called exactly once for each new [`SourceLocation`], and only right before
+	/// the opcode is inserted. Since [`ISeq`] should never be empty, there should thus always be at
+	/// least one (at index 0)
+	#[cfg(feature = "stacktrace")]
+	pub fn record_source_location(&mut self, loc: SourceLocation<'path>) {
+		let old = self.source_lines.insert(self.current_index(), loc);
+		debug_assert!(old.is_none(), "already inserted {loc:?} at {old:?}");
 	}
 
 	/// Finished building the [`ISeq`], and returns it
@@ -85,8 +107,8 @@ impl<'src, 'ctx, 'path, 'gc, 'opts> Compiler<'src, 'ctx, 'gc, 'path, 'opts> {
 			context: self.context,
 			#[cfg(feature = "named-blocks")]
 			name: self.name,
-			#[cfg(feature = "named-blocks")]
-			src_location: self.src_location.expect("src location must be given"),
+			#[cfg(feature = "stacktrace")]
+			source_lines: self.source_lines,
 			_ignored: &(),
 		}
 	}

@@ -27,10 +27,11 @@ pub struct ISeq<'src, 'ctx, 'gc, 'path, 'opts> {
 	#[cfg(feature = "named-blocks")]
 	name: Option<VariableName<'src>>,
 
-	#[cfg(feature = "named-blocks")]
-	src_location: SourceLocation<'path>,
+	// Lines corresponding to offsets into the instruction sequence
+	#[cfg(feature = "stacktrace")]
+	source_lines: std::collections::HashMap<compiler::CodeIndex, SourceLocation<'path>>,
 
-	_ignored: &'path (), // for when named blocks is disabled
+	_ignored: &'path (), // for when stacktrace is disabled
 }
 
 impl<'src, 'ctx, 'gc, 'path, 'opts> ISeq<'src, 'ctx, 'gc, 'path, 'opts> {

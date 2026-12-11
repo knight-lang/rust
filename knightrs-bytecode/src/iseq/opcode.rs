@@ -75,7 +75,11 @@ pub enum Opcode {
 	Set = opcode(0, 4, false),
 }
 
-sa::assert_type_eq_all!(Offset, i64); // make sure the repr stays in sync
+#[cfg(feature = "extensions")]
+sa::assert_eq_align!(Offset, i64); // make sure the repr stays in sync
+
+#[cfg(feature = "extensions")]
+sa::assert_eq_size!(Offset, i64); // make sure the repr stays in sync
 
 #[cfg(feature = "extensions")]
 #[repr(i64)]
@@ -197,22 +201,24 @@ impl Interrupt {
 	#[cfg_attr(not(debug_assertions), inline)]
 	#[must_use]
 	pub const unsafe fn from_offset_unchecked(offset: Offset) -> Self {
+		let offset: i64 = offset.inner();
+
 		debug_assert!(
-			offset == Self::Eval as Offset
-				|| offset == Self::Variable as Offset
-				|| offset == Self::System as Offset
-				|| offset == Self::Use as Offset
+			offset == Self::Eval as i64
+				|| offset == Self::Variable as i64
+				|| offset == Self::System as i64
+				|| offset == Self::Use as i64
 				|| cfg_select! {
-					feature = "stacktrace" => offset == Self::Stacktrace as Offset,
+					feature = "stacktrace" => offset == Self::Stacktrace as i64,
 					_ => false
 				}
-				|| offset == Self::Sort as Offset
-				|| offset == Self::SetDynamic as Offset
-				|| offset == Self::SeedRandom as Offset
+				|| offset == Self::Sort as i64
+				|| offset == Self::SetDynamic as i64
+				|| offset == Self::SeedRandom as i64
 		);
 
 		// SAFETY: `Interrupt` is `#[repr(Offset)]`, and the caller ensures that `offset` is
 		// actually a valid opcode, so this transmutation is safe.
-		unsafe { std::mem::transmute::<Offset, Interrupt>(offset) }
+		unsafe { std::mem::transmute::<i64, Interrupt>(offset) }
 	}
 }
