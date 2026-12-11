@@ -1,3 +1,6 @@
+#[cfg(feature = "extensions")]
+use super::instruction::Offset;
+
 // If it goes higher than this, we need to rework the structure of the opcode.
 const fn opcode(id: u8, arity: u8, takes_offset: bool) -> u8 {
 	assert!(arity as usize <= 0b111, "7 is max arity that can be taken");
@@ -6,7 +9,7 @@ const fn opcode(id: u8, arity: u8, takes_offset: bool) -> u8 {
 	(arity << 5) | (id << 1) | (takes_offset as u8)
 }
 
-/// Opcodes represent different instructions that the [`Vm`](crate::vm::Vm) understands.
+/// Opcodes are instructions that the [`ISeq`](super::ISeq) can perform.
 // Implementation note: They're intentionally constructed in a special way, so as to make accessing
 // information like their arity super easy. More precisely, they're structured like:
 //
@@ -72,19 +75,12 @@ pub enum Opcode {
 	Set = opcode(0, 4, false),
 }
 
-#[cfg(feature = "extensions")]
-#[non_exhaustive]
-#[repr(u8)]
-pub enum DynamicAssignment {
-	Output,
-	Prompt,
-	Random,
-	System,
-}
+sa::assert_type_eq_all!(Offset, i64); // make sure the repr stays in sync
 
 #[cfg(feature = "extensions")]
-#[repr(usize)]
+#[repr(i64)]
 #[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Interrupt {
 	/// `EVAL` --- evaluate an argument as Knight code.
 	Eval,
@@ -113,9 +109,6 @@ pub enum Interrupt {
 }
 
 impl Opcode {
-	// TODO: check for things
-	pub const MAX_ARITY: usize = 4;
-
 	/// The amount of arguments the opcode expects the stack to have.
 	#[inline]
 	#[must_use]
@@ -203,23 +196,23 @@ impl Interrupt {
 	/// The caller must ensure that `interrupt` corresponds to a valid [`Interrupt`] representation.
 	#[cfg_attr(not(debug_assertions), inline)]
 	#[must_use]
-	pub const unsafe fn from_usize_unchecked(interrupt: usize) -> Self {
+	pub const unsafe fn from_offset_unchecked(offset: Offset) -> Self {
 		debug_assert!(
-			interrupt == Self::Eval as _
-				|| interrupt == Self::Variable as _
-				|| interrupt == Self::System as _
-				|| interrupt == Self::Use as _
+			offset == Self::Eval as Offset
+				|| offset == Self::Variable as Offset
+				|| offset == Self::System as Offset
+				|| offset == Self::Use as Offset
 				|| cfg_select! {
-					feature = "stacktrace" => interrupt == Self::Stacktrace as _,
+					feature = "stacktrace" => offset == Self::Stacktrace as Offset,
 					_ => false
 				}
-				|| interrupt == Self::Sort as _
-				|| interrupt == Self::SetDynamic as _
-				|| interrupt == Self::SeedRandom as _
+				|| offset == Self::Sort as Offset
+				|| offset == Self::SetDynamic as Offset
+				|| offset == Self::SeedRandom as Offset
 		);
 
-		// SAFETY: `Interrupt` is `#[repr(usize)]`, and the caller ensures that `interrupt` is
+		// SAFETY: `Interrupt` is `#[repr(Offset)]`, and the caller ensures that `offset` is
 		// actually a valid opcode, so this transmutation is safe.
-		unsafe { std::mem::transmute::<usize, Interrupt>(interrupt) }
+		unsafe { std::mem::transmute::<Offset, Interrupt>(offset) }
 	}
 }

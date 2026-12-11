@@ -9,18 +9,19 @@ use crate::parser::{SourceLocation, VariableName};
 use compiler::Compiler;
 use context::Context;
 use instruction::Instruction;
+use opcode::Opcode;
 
 pub struct ExecutionContext {
 	// contains variables, the stack, etc
 }
 
 /// An instruction sequence: A piece of code to be executed.
-pub struct ISeq<'src, 'ctx, 'gc, 'path> {
+pub struct ISeq<'src, 'ctx, 'gc, 'path, 'opts> {
 	// The code for the program.
 	code: Box<[Instruction]>,
 
 	// The execution context the instruction sequence was created within
-	ctx: &'ctx Context<'src, 'gc>,
+	context: &'ctx Context<'src, 'gc, 'opts>,
 
 	// The name of the sequence, if given
 	#[cfg(feature = "named-blocks")]
@@ -32,8 +33,10 @@ pub struct ISeq<'src, 'ctx, 'gc, 'path> {
 	_ignored: &'path (), // for when named blocks is disabled
 }
 
-impl<'src, 'ctx, 'gc, 'path> ISeq<'src, 'ctx, 'gc, 'path> {
-	pub fn compiler(ctx: &'ctx Context<'src, 'gc>) -> Compiler<'src, 'ctx, 'gc, 'path> {
-		Compiler::new(ctx)
+impl<'src, 'ctx, 'gc, 'path, 'opts> ISeq<'src, 'ctx, 'gc, 'path, 'opts> {
+	pub fn compiler(
+		context: &'ctx Context<'src, 'gc, 'opts>,
+	) -> Compiler<'src, 'ctx, 'gc, 'path, 'opts> {
+		Compiler::new(context)
 	}
 }

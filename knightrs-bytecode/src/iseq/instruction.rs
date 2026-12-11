@@ -1,4 +1,4 @@
-use crate::vm::Opcode;
+use crate::iseq::Opcode;
 use std::fmt::{self, Debug, Formatter};
 use std::num::NonZeroI64;
 
@@ -7,9 +7,36 @@ type Repr = i64;
 
 /// Type that represents an [`Instruction`] offset.
 ///
-/// Note that while the type is [`i64`], it actually is an "i48", and passing
-/// anything larger to [`Instruction::new_with_offset`] will panic.
-pub type Offset = i64;
+/// Note that while the type is [`i64`], it actually is an "i48"
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Offset(i64);
+
+impl Offset {
+	/// Creates a new [`Offset`].
+	///
+	/// # Safety
+	/// Callers must ensure that `value` fits within the bounds for an [`Offset`].
+	pub const unsafe fn new_unchecked(value: i64) -> Self {
+		debug_assert!(Self::new(value).is_some());
+
+		Self(value)
+	}
+
+	/// Creates a new [`Offset`], returning `None` if the value was too large/small.
+	pub const fn new(value: i64) -> Option<Self> {
+		// TODO: better way to d this?
+		if value != ((value << 8) >> 8) {
+			None
+		} else {
+			Some(Self(value))
+		}
+	}
+
+	/// Fetches the internal representation of the offset
+	pub const fn inner(self) -> i64 {
+		self.0
+	}
+}
 
 /// An instruction is the basic unit of code an [`ISeq`](super::ISeq) handles.
 ///
@@ -54,12 +81,13 @@ impl Instruction {
 	#[must_use]
 	pub const fn new_with_offset(opcode: Opcode, offset: Offset) -> Self {
 		assert!(opcode.takes_offset());
-		assert!(offset as Repr == ((offset as Repr) << 8) >> 8, "offset too large");
 
 		debug_assert!(opcode as u8 != 0); // todo: is there a way to statically ensure none are zero?
 
 		// SAFETY: no opcode is `0`, so offset doesn't matter
-		Self(unsafe { NonZeroI64::new_unchecked((offset as Repr) << 8 | (opcode as u8 as Repr)) })
+		Self(unsafe {
+			NonZeroI64::new_unchecked((offset.inner() as Repr) << 8 | (opcode as u8 as Repr))
+		})
 	}
 
 	/// Fetches the [`Opcode`]
@@ -72,6 +100,8 @@ impl Instruction {
 	/// Fetches the [`Offset`].
 	#[must_use]
 	pub const fn offset(self) -> Offset {
-		(self.0.get() >> 8) as Offset
+		let offset_repr = (self.0.get() >> 8);
+		// SAFETY: We're guaranteed it fits because we're shifting it already
+		unsafe { Offset::new_unchecked(offset_repr) }
 	}
 }
