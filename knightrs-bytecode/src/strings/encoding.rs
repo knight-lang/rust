@@ -80,7 +80,7 @@ impl Encoding {
 	#[cfg_attr(not(feature = "compliance"), inline)] // inline it when it can never fail.
 	pub const fn validate(self, source: &str) -> Result<(), EncodingError> {
 		#[cfg(any(feature = "compliance", feature = "extensions"))]
-		fn check_src_bytes(encoding: Encoding, source: &str) -> Result<(), EncodingError> {
+		const fn check_src_bytes(encoding: Encoding, source: &str) -> Result<(), EncodingError> {
 			let mut position = 0;
 			let bytes = source.as_bytes();
 

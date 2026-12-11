@@ -449,7 +449,7 @@ impl<'gc> List<'gc> {
 		}
 
 		for (left, right) in self.into_iter().zip(other) {
-			let cmp = left.kn_compare(&right, function, env)?;
+			let cmp = left.kn_compare(right, function, env)?;
 			if cmp != Ordering::Equal {
 				return Ok(cmp);
 			}

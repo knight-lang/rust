@@ -586,7 +586,7 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 					let rhs = rest.get_unchecked(0).assume_init_read();
 					dprint!("+ {value:?} {rhs:?}");
 
-					value.kn_plus(&rhs, start.get_unchecked_mut(0), self.env)?;
+					value.kn_plus(rhs, start.get_unchecked_mut(0), self.env)?;
 					self.stack.set_len(self.stack.len() + 1);
 				},
 				Opcode::Sub => unsafe {
@@ -595,7 +595,7 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 					let rhs = rest.get_unchecked(0).assume_init_read();
 					dprint!("- {value:?} {rhs:?}");
 
-					value.kn_minus(&rhs, start.get_unchecked_mut(0), self.env)?;
+					value.kn_minus(rhs, start.get_unchecked_mut(0), self.env)?;
 					self.stack.set_len(self.stack.len() + 1);
 				},
 				Opcode::Mul => unsafe {
@@ -604,7 +604,7 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 					let rhs = rest.get_unchecked(0).assume_init_read();
 					dprint!("* {value:?} {rhs:?}");
 
-					value.kn_asterisk(&rhs, start.get_unchecked_mut(0), self.env)?;
+					value.kn_asterisk(rhs, start.get_unchecked_mut(0), self.env)?;
 					self.stack.set_len(self.stack.len() + 1);
 				},
 				Opcode::Div => unsafe {
@@ -613,14 +613,14 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 					let rhs = rest.get_unchecked(0).assume_init_read();
 					dprint!("/ {value:?} {rhs:?}");
 
-					value.kn_slash(&rhs, start.get_unchecked_mut(0), self.env)?;
+					value.kn_slash(rhs, start.get_unchecked_mut(0), self.env)?;
 					self.stack.set_len(self.stack.len() + 1);
 				},
 				Opcode::Mod => unsafe {
 					let (start, rest) = args.split_at_mut_unchecked(1);
 					let value = start.get_unchecked(0).assume_init_read(); // read it so we can target it with `kn_plus`
 					let rhs = rest.get_unchecked(0).assume_init_read();
-					value.kn_percent(&rhs, start.get_unchecked_mut(0), self.env)?;
+					value.kn_percent(rhs, start.get_unchecked_mut(0), self.env)?;
 					self.stack.set_len(self.stack.len() + 1);
 				},
 				Opcode::Pow => unsafe {
@@ -629,7 +629,7 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 					let rhs = rest.get_unchecked(0).assume_init_read();
 					dprint!("^ {value:?} {rhs:?}");
 
-					value.kn_caret(&rhs, start.get_unchecked_mut(0), self.env)?;
+					value.kn_caret(rhs, start.get_unchecked_mut(0), self.env)?;
 					self.stack.set_len(self.stack.len() + 1);
 				},
 				Opcode::Lth => {
@@ -637,7 +637,7 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 					let rhs = unsafe { arg![1] };
 					dprint!("< {value:?} {rhs:?}");
 
-					let lth = (value.kn_compare(&rhs, "<", self.env)? == Ordering::Less).into();
+					let lth = (value.kn_compare(rhs, "<", self.env)? == Ordering::Less).into();
 					unsafe {
 						push_no_resize!(lth);
 					}
@@ -647,7 +647,7 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 					let rhs = unsafe { arg![1] };
 					dprint!("> {value:?} {rhs:?}");
 
-					let gth = (value.kn_compare(&rhs, ">", self.env)? == Ordering::Greater).into();
+					let gth = (value.kn_compare(rhs, ">", self.env)? == Ordering::Greater).into();
 					unsafe {
 						push_no_resize!(gth);
 					}
@@ -658,7 +658,7 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 					let rhs = unsafe { arg![1] };
 					dprint!("? {value:?} {rhs:?}");
 
-					let eql = value.kn_equals(&rhs, self.env)?.into();
+					let eql = value.kn_equals(rhs, self.env)?.into();
 					unsafe {
 						push_no_resize!(eql);
 					}
@@ -671,7 +671,7 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 					let length = rest.get_unchecked(1).assume_init_read();
 					dprint!("GET {value:?} {start:?} {length:?}");
 
-					value.kn_get(&start, &length, first.get_unchecked_mut(0), self.env)?;
+					value.kn_get(start, length, first.get_unchecked_mut(0), self.env)?;
 					self.stack.set_len(self.stack.len() + 1);
 				},
 
@@ -683,7 +683,7 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 					let repl = rest.get_unchecked(2).assume_init_read();
 					dprint!("SET {value:?} {start:?} {length:?} {repl:?}");
 
-					value.kn_set(&start, &length, &repl, first.get_unchecked_mut(0), self.env)?;
+					value.kn_set(start, length, repl, first.get_unchecked_mut(0), self.env)?;
 					self.stack.set_len(self.stack.len() + 1);
 				},
 

@@ -376,7 +376,7 @@ impl Function {
 								let joined = (hi.to_digit(16).unwrap() << 4) | (lo.to_digit(16).unwrap());
 								let _c = crate::strings::Character::new(
 									joined as u8 as char,
-									&parser.opts().encoding,
+									parser.opts().encoding,
 								)
 								.expect(
 									"TODO: an exception for invalid character, maybe an encoding error?",

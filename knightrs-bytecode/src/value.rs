@@ -338,8 +338,8 @@ impl<'gc> Value<'gc> {
 
 	#[inline] // CHECKME: is this optimization worth it?
 	pub fn kn_compare(
-		&self,
-		rhs: &Self,
+		self,
+		rhs: Self,
 		function: &'static str,
 		env: &mut Environment<'gc>,
 	) -> crate::Result<Ordering> {
@@ -363,18 +363,18 @@ impl<'gc> Value<'gc> {
 	}
 
 	#[inline] // CHECKME: is this optimization worth it?
-	pub fn kn_equals(&self, rhs: &Self, env: &mut Environment<'gc>) -> crate::Result<bool> {
+	pub fn kn_equals(self, rhs: Self, env: &mut Environment<'gc>) -> crate::Result<bool> {
 		// In strict compliance mode, we can't use Blocks for `?`.
 		#[cfg(feature = "compliance")]
 		if env.opts().compliance.strict_blocks {
-			fn forbid_block_arguments(value: &Value, function: &'static str) -> crate::Result<()> {
+			fn forbid_block_arguments(value: Value, function: &'static str) -> crate::Result<()> {
 				if value.as_block().is_some() {
 					return Err(Error::TypeError { type_name: value.type_name(), function });
 				}
 
 				if let Some(list) = value.as_list() {
 					for ele in list.iter() {
-						forbid_block_arguments(&ele, function)?;
+						forbid_block_arguments(ele, function)?;
 					}
 				}
 
@@ -391,7 +391,7 @@ impl<'gc> Value<'gc> {
 	}
 
 	#[inline] // CHECKME: is this optimization worth it?
-	pub fn kn_call(&self, vm: &mut Vm<'_, '_, '_, '_, 'gc>) -> crate::Result<Self> {
+	pub fn kn_call(self, vm: &mut Vm<'_, '_, '_, '_, 'gc>) -> crate::Result<Self> {
 		if let Some(block) = self.as_block() {
 			vm.run(block)
 		} else {
@@ -401,7 +401,7 @@ impl<'gc> Value<'gc> {
 
 	// (Note: current impl doesn't _actually_ require this, but this is future-compatibility)
 	#[inline] // CHECKME: is this optimization worth it?
-	pub fn kn_length(&self, env: &mut Environment<'gc>) -> crate::Result<Integer> {
+	pub fn kn_length(self, env: &mut Environment<'gc>) -> crate::Result<Integer> {
 		if let Some(string) = self.as_knstring() {
 			// Rust guarantees that `str::len` won't be larger than `isize::MAX`. Since we're always
 			// using `i64`, if `usize == u32` or `usize == u64`, we can always cast the `isize` to
@@ -433,7 +433,7 @@ impl<'gc> Value<'gc> {
 
 	#[inline] // CHECKME: is this optimization worth it?
 	pub unsafe fn kn_not(
-		&self,
+		self,
 		target: &mut MaybeUninit<Self>,
 		env: &mut Environment<'gc>,
 	) -> crate::Result<()> {
@@ -443,7 +443,7 @@ impl<'gc> Value<'gc> {
 
 	#[inline] // CHECKME: is this optimization worth it?
 	pub unsafe fn kn_negate(
-		&self,
+		self,
 		target: &mut MaybeUninit<Self>,
 		env: &mut Environment<'gc>,
 	) -> crate::Result<()> {
@@ -459,8 +459,8 @@ impl<'gc> Value<'gc> {
 	// SAFETY: the target needs to be a gc-rooted place
 	#[inline] // CHECKME: is this optimization worth it?
 	pub unsafe fn kn_plus(
-		&self,
-		rhs: &Self,
+		self,
+		rhs: Self,
 		target: &mut MaybeUninit<Self>,
 		env: &mut Environment<'gc>,
 	) -> crate::Result<()> {
@@ -501,8 +501,8 @@ impl<'gc> Value<'gc> {
 
 	#[inline] // CHECKME: is this optimization worth it?
 	pub unsafe fn kn_minus(
-		&self,
-		rhs: &Self,
+		self,
+		rhs: Self,
 		target: &mut MaybeUninit<Self>,
 		env: &mut Environment<'gc>,
 	) -> crate::Result<()> {
@@ -529,8 +529,8 @@ impl<'gc> Value<'gc> {
 
 	#[inline] // CHECKME: is this optimization worth it?
 	pub unsafe fn kn_asterisk(
-		&self,
-		rhs: &Self,
+		self,
+		rhs: Self,
 		target: &mut MaybeUninit<Value<'gc>>,
 		env: &mut Environment<'gc>,
 	) -> crate::Result<()> {
@@ -577,8 +577,8 @@ impl<'gc> Value<'gc> {
 
 	#[inline] // CHECKME: is this optimization worth it?
 	pub unsafe fn kn_slash(
-		&self,
-		rhs: &Self,
+		self,
+		rhs: Self,
 		target: &mut MaybeUninit<Value<'gc>>,
 		env: &mut Environment<'gc>,
 	) -> crate::Result<()> {
@@ -613,8 +613,8 @@ impl<'gc> Value<'gc> {
 
 	#[inline] // CHECKME: is this optimization worth it?
 	pub unsafe fn kn_percent(
-		&self,
-		rhs: &Self,
+		self,
+		rhs: Self,
 		target: &mut MaybeUninit<Value<'gc>>,
 		env: &mut Environment<'gc>,
 	) -> crate::Result<()> {
@@ -641,8 +641,8 @@ impl<'gc> Value<'gc> {
 
 	#[inline] // CHECKME: is this optimization worth it?
 	pub unsafe fn kn_caret(
-		&self,
-		rhs: &Self,
+		self,
+		rhs: Self,
 		target: &mut MaybeUninit<Value<'gc>>,
 		env: &mut Environment<'gc>,
 	) -> crate::Result<()> {
@@ -664,7 +664,7 @@ impl<'gc> Value<'gc> {
 
 	#[inline] // CHECKME: is this optimization worth it?
 	pub unsafe fn kn_head(
-		&self,
+		self,
 		target: &mut MaybeUninit<Self>,
 		env: &mut Environment<'gc>,
 	) -> crate::Result<()> {
@@ -697,7 +697,7 @@ impl<'gc> Value<'gc> {
 
 	#[inline] // CHECKME: is this optimization worth it?
 	pub unsafe fn kn_tail(
-		&self,
+		self,
 		target: &mut MaybeUninit<Self>,
 		env: &mut Environment<'gc>,
 	) -> crate::Result<()> {
@@ -733,7 +733,7 @@ impl<'gc> Value<'gc> {
 
 	#[inline] // CHECKME: is this optimization worth it?
 	pub unsafe fn kn_ascii(
-		&self,
+		self,
 		target: &mut MaybeUninit<Self>,
 		env: &mut Environment<'gc>,
 	) -> crate::Result<()> {
@@ -761,9 +761,9 @@ impl<'gc> Value<'gc> {
 
 	#[inline] // CHECKME: is this optimization worth it?
 	pub unsafe fn kn_get(
-		&self,
-		start: &Self,
-		len: &Self,
+		self,
+		start: Self,
+		len: Self,
 		target: &mut MaybeUninit<Self>,
 		env: &mut Environment<'gc>,
 	) -> crate::Result<()> {
@@ -791,10 +791,10 @@ impl<'gc> Value<'gc> {
 
 	#[inline] // CHECKME: is this optimization worth it?
 	pub unsafe fn kn_set(
-		&self,
-		start: &Self,
-		len: &Self,
-		repl: &Self,
+		self,
+		start: Self,
+		len: Self,
+		repl: Self,
 		target: &mut MaybeUninit<Self>,
 		env: &mut Environment<'gc>,
 	) -> crate::Result<()> {
@@ -835,7 +835,7 @@ impl<'gc> Value<'gc> {
 }
 
 fn fix_len(
-	container: &Value<'_>,
+	container: Value<'_>,
 	#[cfg_attr(not(feature = "extensions"), allow(unused_mut))] mut start: Integer,
 	function: &'static str,
 	env: &mut Environment<'_>,
