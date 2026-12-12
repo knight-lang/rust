@@ -3,7 +3,10 @@ use crate::iseq::{Context, ISeq, Instruction, Opcode};
 use crate::Value;
 
 #[cfg(feature = "stacktrace")]
-use crate::parser::{SourceLocation, VariableName};
+use crate::parser::VariableName;
+
+#[cfg(feature = "stacktrace")]
+use crate::span::{Lineno, ProgramSource};
 
 pub struct Compiler<'src, 'ctx, 'gc, 'path, 'opts> {
 	// The code for the program.
@@ -12,16 +15,20 @@ pub struct Compiler<'src, 'ctx, 'gc, 'path, 'opts> {
 	// The execution context the instruction sequence was created within
 	context: &'ctx Context<'src, 'gc, 'opts>,
 
-	// Mapping of `code` indexes into the source location, used for printing stacktraces. Only the
+	// Whence the program comes.
+	#[cfg(feature = "stacktrace")]
+	source: Option<ProgramSource<'path>>,
+
+	// Mapping of `code` indexes into their line numbers, used for printing stacktraces. Only the
 	// first bytecode from each line is added.
 	#[cfg(feature = "stacktrace")]
-	source_lines: std::collections::HashMap<CodeIndex, SourceLocation<'path>>,
+	source_lines: std::collections::HashMap<CodeIndex, Lineno>,
 
 	// The names associated with the starting offset for all named blocks
 	#[cfg(feature = "stacktrace")]
 	named_blocks: std::collections::HashMap<CodeIndex, VariableName<'src>>,
 
-	// for when named blocks isnt working
+	// for when stacktrace is disabled
 	_ignored: &'path (),
 }
 
@@ -60,6 +67,9 @@ impl<'src, 'ctx, 'path, 'gc, 'opts> Compiler<'src, 'ctx, 'gc, 'path, 'opts> {
 			context,
 
 			#[cfg(feature = "stacktrace")]
+			source: None,
+
+			#[cfg(feature = "stacktrace")]
 			source_lines: std::collections::HashMap::default(),
 
 			#[cfg(feature = "stacktrace")]
@@ -70,6 +80,9 @@ impl<'src, 'ctx, 'path, 'gc, 'opts> Compiler<'src, 'ctx, 'gc, 'path, 'opts> {
 	}
 
 	/// Finished building the [`ISeq`], and returns it
+	///
+	/// # Panics
+	/// Panics if `stacktrace` is enabled, and no source was ever set (cf [`Self::set_source`]).
 	///
 	/// # Safety
 	/// The caller must ensure that the "program" that has been constructed will have exactly one new
@@ -89,10 +102,16 @@ impl<'src, 'ctx, 'path, 'gc, 'opts> Compiler<'src, 'ctx, 'gc, 'path, 'opts> {
 		ISeq {
 			code,
 			context: self.context,
+
+			#[cfg(feature = "stacktrace")]
+			source: self.source.expect("no source passed in"),
+
 			#[cfg(feature = "stacktrace")]
 			source_lines: self.source_lines,
+
 			#[cfg(feature = "stacktrace")]
 			named_blocks: self.named_blocks,
+
 			_ignored: &(),
 		}
 	}
@@ -102,15 +121,30 @@ impl<'src, 'ctx, 'path, 'gc, 'opts> Compiler<'src, 'ctx, 'gc, 'path, 'opts> {
 		todo!() // how do we want to d this? blocks appended to end?
 	}
 
-	/// Indicates that a new line of code, located at `loc`, is about to begin.
+	/// Sets the program source to `source`; this must be called exactly once per `Compiler`
 	///
-	/// This should be called exactly once for each new [`SourceLocation`], and only right before
-	/// the opcode is inserted. Since [`ISeq`] should never be empty, there should thus always be at
-	/// least one (at index 0)
+	/// # Panics
+	/// Panics if the source has already been set. (Also, [`Compiler::build`] will panic if this
+	/// function is never called before it is.)
+	#[cfg(feature = "extensions")]
+	pub fn set_source(&mut self, source: ProgramSource<'path>) {
+		if self.source.replace(source).is_some() {
+			panic!("source set previously");
+		}
+	}
+
+	/// Indicates that a new line of code, located at `lineno`, is about to begin.
+	///
+	/// This should be called exactly once for each new line that has an instruction, and only right
+	/// before the first the opcode is inserted. Since [`ISeq`] should never be empty, there should
+	/// thus always be at least one (at index 0)
+	///
+	/// # Panics
+	/// Panics if a line for the [current index](Self::current_index) has already been recorded.
 	#[cfg(feature = "stacktrace")]
-	pub fn record_source_location(&mut self, loc: crate::parser::SourceLocation<'path>) {
-		let old = self.source_lines.insert(self.current_index(), loc);
-		debug_assert!(old.is_none(), "already inserted {loc:?} at {old:?}");
+	pub fn record_lineno(&mut self, lineno: Lineno) {
+		let old = self.source_lines.insert(self.current_index(), lineno);
+		assert!(old.is_none(), "already inserted {lineno:?} at {old:?}");
 	}
 
 	/// Adds a new [`Instruction`] for the given `opcode` with an `offset`.

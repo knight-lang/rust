@@ -28,6 +28,8 @@ mod container;
 pub mod env;
 pub mod error;
 pub mod iseq;
+pub mod span;
+
 // #[warn(unused)]
 pub mod gc;
 pub mod options;
