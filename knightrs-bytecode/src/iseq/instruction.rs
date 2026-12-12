@@ -11,33 +11,6 @@ type Repr = i64;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Offset(i64);
 
-impl Offset {
-	/// Creates a new [`Offset`].
-	///
-	/// # Safety
-	/// Callers must ensure that `value` fits within the bounds for an [`Offset`].
-	pub const unsafe fn new_unchecked(value: i64) -> Self {
-		debug_assert!(Self::new(value).is_some());
-
-		Self(value)
-	}
-
-	/// Creates a new [`Offset`], returning `None` if the value was too large/small.
-	pub const fn new(value: i64) -> Option<Self> {
-		// TODO: better way to d this?
-		if value != ((value << 8) >> 8) {
-			None
-		} else {
-			Some(Self(value))
-		}
-	}
-
-	/// Fetches the internal representation of the offset
-	pub const fn inner(self) -> i64 {
-		self.0
-	}
-}
-
 /// An instruction is the basic unit of code an [`ISeq`](super::ISeq) handles.
 ///
 /// It's both an [`Opcode`] (what to do), and an [`Offset`] (if the opcode needs one)
@@ -104,5 +77,32 @@ impl Instruction {
 
 		// SAFETY: We're guaranteed it fits because we're shifting it already
 		unsafe { Offset::new_unchecked(offset_repr) }
+	}
+}
+
+impl Offset {
+	/// Creates a new [`Offset`].
+	///
+	/// # Safety
+	/// Callers must ensure that `value` fits within the bounds for an [`Offset`].
+	pub const unsafe fn new_unchecked(value: i64) -> Self {
+		debug_assert!(Self::new(value).is_some());
+
+		Self(value)
+	}
+
+	/// Creates a new [`Offset`], returning `None` if the value was too large/small.
+	pub const fn new(value: i64) -> Option<Self> {
+		// TODO: better way to d this?
+		if value != ((value << 8) >> 8) {
+			None
+		} else {
+			Some(Self(value))
+		}
+	}
+
+	/// Fetches the internal representation of the offset
+	pub const fn inner(self) -> i64 {
+		self.0
 	}
 }
