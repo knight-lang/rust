@@ -3,7 +3,7 @@ use std::fmt::{self, Display, Formatter};
 
 /// A stacktrace---the list of [`Callsite`]s a program's been to.
 #[derive(Debug, Clone)]
-pub struct Stacktrace<'src, 'path>(Box<[Callsite<'src, 'path>]>);
+pub struct Stacktrace<'src, 'path>(Vec<Callsite<'src, 'path>>); // vec so no alloc
 
 impl<'src, 'path> Stacktrace<'src, 'path> {
 	/// Create a new [`Stacktrace`] from the list of callsites.

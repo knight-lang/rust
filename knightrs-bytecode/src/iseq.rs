@@ -28,7 +28,7 @@ pub struct ExecutionContext {
 #[cfg_attr(debug_assertions, allow(unused))]
 pub struct ISeq<'src, 'ctx, 'gc, 'path, 'opts> {
 	// The code for the program.
-	code: Box<[Instruction]>,
+	code: Vec<Instruction>, // vec so no need to reallocate when created
 
 	// The execution context the instruction sequence was created within
 	context: &'ctx Context<'src, 'gc, 'opts>,

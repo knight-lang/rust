@@ -84,7 +84,6 @@ impl<'src, 'ctx, 'path, 'gc, 'opts> Compiler<'src, 'ctx, 'gc, 'path, 'opts> {
 
 		// SAFETY: we're guaranteed by the caller that all deferred jumps have been jumped to, this
 		// there aren't any `None`s left.
-		// TODO: transmute or something?
 		let code = self.code.into_iter().map(|o| unsafe { o.unwrap_unchecked() }).collect();
 
 		ISeq {
