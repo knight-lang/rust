@@ -2,6 +2,9 @@ use crate::iseq::instruction::Offset;
 use crate::iseq::{Context, ISeq, Instruction, Opcode};
 use crate::Value;
 
+#[cfg(feature = "stacktrace")]
+use crate::parser::{SourceLocation, VariableName};
+
 pub struct Compiler<'src, 'ctx, 'gc, 'path, 'opts> {
 	// The code for the program.
 	code: Vec<Option<Instruction>>,
@@ -9,21 +12,21 @@ pub struct Compiler<'src, 'ctx, 'gc, 'path, 'opts> {
 	// The execution context the instruction sequence was created within
 	context: &'ctx Context<'src, 'gc, 'opts>,
 
-	// The name of the sequence, if given
-	#[cfg(feature = "named-blocks")]
-	name: Option<crate::parser::VariableName<'src>>,
-
 	// Mapping of `code` indexes into the source location, used for printing stacktraces. Only the
 	// first bytecode from each line is added.
 	#[cfg(feature = "stacktrace")]
-	source_lines: std::collections::HashMap<CodeIndex, crate::parser::SourceLocation<'path>>,
+	source_lines: std::collections::HashMap<CodeIndex, SourceLocation<'path>>,
+
+	// The names associated with the starting offset for all named blocks
+	#[cfg(feature = "stacktrace")]
+	named_blocks: std::collections::HashMap<CodeIndex, VariableName<'src>>,
 
 	// for when named blocks isnt working
 	_ignored: &'path (),
 }
 
 /// The position of an instruction in a program. Used in [`DeferredJump::jump_to`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct CodeIndex(usize);
 
 /// Represents a jump that's been deferred---it'll be reified once we know the target destination.
@@ -56,34 +59,14 @@ impl<'src, 'ctx, 'path, 'gc, 'opts> Compiler<'src, 'ctx, 'gc, 'path, 'opts> {
 			code: Vec::new(),
 			context,
 
-			#[cfg(feature = "named-blocks")]
-			name: None,
-
 			#[cfg(feature = "stacktrace")]
 			source_lines: std::collections::HashMap::default(),
 
+			#[cfg(feature = "stacktrace")]
+			named_blocks: std::collections::HashMap::default(),
+
 			_ignored: &(),
 		}
-	}
-
-	/// Sets the name of the resulting [`ISeq`], returning the previous one (if any).
-	#[cfg(feature = "named-blocks")]
-	pub fn set_name(
-		&mut self,
-		name: crate::parser::VariableName<'src>,
-	) -> Option<crate::parser::VariableName<'src>> {
-		self.name.replace(name)
-	}
-
-	/// Indicates that a new line of code, located at `loc`, is about to begin.
-	///
-	/// This should be called exactly once for each new [`SourceLocation`], and only right before
-	/// the opcode is inserted. Since [`ISeq`] should never be empty, there should thus always be at
-	/// least one (at index 0)
-	#[cfg(feature = "stacktrace")]
-	pub fn record_source_location(&mut self, loc: crate::parser::SourceLocation<'path>) {
-		let old = self.source_lines.insert(self.current_index(), loc);
-		debug_assert!(old.is_none(), "already inserted {loc:?} at {old:?}");
 	}
 
 	/// Finished building the [`ISeq`], and returns it
@@ -107,12 +90,28 @@ impl<'src, 'ctx, 'path, 'gc, 'opts> Compiler<'src, 'ctx, 'gc, 'path, 'opts> {
 		ISeq {
 			code,
 			context: self.context,
-			#[cfg(feature = "named-blocks")]
-			name: self.name,
 			#[cfg(feature = "stacktrace")]
 			source_lines: self.source_lines,
+			#[cfg(feature = "stacktrace")]
+			named_blocks: self.named_blocks,
 			_ignored: &(),
 		}
+	}
+
+	#[cfg(feature = "extensions")]
+	pub fn set_block_name(&mut self, _name: VariableName<'src>) -> Option<VariableName<'src>> {
+		todo!() // how do we want to d this? blocks appended to end?
+	}
+
+	/// Indicates that a new line of code, located at `loc`, is about to begin.
+	///
+	/// This should be called exactly once for each new [`SourceLocation`], and only right before
+	/// the opcode is inserted. Since [`ISeq`] should never be empty, there should thus always be at
+	/// least one (at index 0)
+	#[cfg(feature = "stacktrace")]
+	pub fn record_source_location(&mut self, loc: crate::parser::SourceLocation<'path>) {
+		let old = self.source_lines.insert(self.current_index(), loc);
+		debug_assert!(old.is_none(), "already inserted {loc:?} at {old:?}");
 	}
 
 	/// Adds a new [`Instruction`] for the given `opcode` with an `offset`.
@@ -208,11 +207,12 @@ impl DeferredJump {
 	/// in an [`Offset`].
 	///
 	/// # Safety
-	/// The caller must ensure that `compiler` created both `self` (via [`Compiler::defer_jump`]),
-	/// and `target` (via [`Compiler::current_index`])---using another compiler is undefined.
+	/// The caller must ensure that `compiler` created `self` (via [`Compiler::defer_jump`])---using
+	/// another compiler is undefined.
 	///
-	/// Additionally, the caller must ensure that when jumping to the `target`, the resulting program
-	/// will be well-defined (i.e. not jumping in the middle of an instruction sequence).
+	/// Additionally, the caller must ensure that `target` is a valid code offset for the program
+	/// (i.e. within bounds), as well as when jumping to the `target`, the resulting program
+	/// will be well-defined (e.g. not jumping in the middle of an instruction sequence).
 	pub unsafe fn jump_to(self, compiler: &mut Compiler<'_, '_, '_, '_, '_>, target: CodeIndex) {
 		debug_assert!(compiler.code[self.from.inner()].is_none());
 
@@ -236,7 +236,18 @@ impl CodeIndex {
 	/// Fetches the relative offset between `self` and `other`, such that it can be jumped to
 	/// in a program.
 	fn offset_from(self, other: CodeIndex) -> Option<Offset> {
-		let offset = other.0.checked_signed_diff(self.0).expect("todo when can this fail");
+		let offset =
+			other.inner().checked_signed_diff(self.inner()).expect("todo when can this fail");
 		Offset::new(offset.try_into().unwrap())
+	}
+
+	/// Increments `self` by one
+	pub const fn incr(self) -> Self {
+		Self(self.inner() + 1)
+	}
+
+	/// Decrements `self` by one
+	pub const fn decr(self) -> Self {
+		Self(self.inner() - 1)
 	}
 }
