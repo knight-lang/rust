@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use crate::parser::VariableName;
 use crate::value::Value;
 use crate::vm::Opcode;
-pub use compiler::{Compilable, Compiler};
+pub use compiler::Compiler;
 use indexmap::IndexSet;
 use std::fmt::{self, Debug, Formatter};
 use std::num::NonZeroI64;

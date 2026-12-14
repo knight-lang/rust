@@ -1,6 +1,5 @@
 use crate::gc::{self, AsValueInner, GarbageCollected, Gc, GcRoot, ValueInner};
 use crate::parser::{ParseError, Parseable, Parser};
-use crate::program::{Compilable, Compiler};
 use crate::strings::KnStr;
 use crate::value::List;
 use crate::value::ValueAlign;

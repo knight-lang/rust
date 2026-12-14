@@ -322,8 +322,6 @@ impl Function {
 			'X' if parser.opts().extensions.syntax.string_interpolation
 				&& parser.advance_if('"').is_some() =>
 			{
-				use crate::program::Compilable;
-
 				let mut acc = String::new();
 				let mut should_add = false;
 				loop {
@@ -334,9 +332,10 @@ impl Function {
 						'"' => break,
 						'{' => {
 							let gc = parser.gc();
-							let (compiler, opts) = parser.compiler_opts();
-							KnString::new_unvalidated(std::mem::take(&mut acc), gc)
-								.compile(compiler, opts)?;
+							let new = KnString::new_unvalidated(std::mem::take(&mut acc), gc);
+							unsafe {
+								new.with_inner(|inner| parser.compiler.push_constant(inner.into()));
+							}
 
 							parser.parse_expression()?;
 
@@ -391,8 +390,10 @@ impl Function {
 				}
 
 				let gc = parser.gc();
-				let (compiler, opts) = parser.compiler_opts();
-				KnString::new_unvalidated(acc, gc).compile(compiler, opts)?;
+				let new = KnString::new_unvalidated(acc, gc);
+				unsafe {
+					new.with_inner(|inner| parser.compiler.push_constant(inner.into()));
+				}
 
 				if should_add {
 					unsafe {

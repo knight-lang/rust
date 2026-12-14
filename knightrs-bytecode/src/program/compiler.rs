@@ -1,7 +1,7 @@
 use super::{DeferredJump, JumpIndex, JumpWhen, OpcodeAndOffset, Program};
 use crate::gc::Gc;
 use crate::options::Options;
-use crate::parser::{ParseError, ParseErrorKind, VariableName};
+use crate::parser::{ParseErrorKind, VariableName};
 use crate::span::Span;
 use crate::value::Value;
 use crate::vm::Opcode;
@@ -9,16 +9,6 @@ use crate::vm::Opcode;
 use indexmap::IndexSet;
 #[cfg(feature = "stacktrace")]
 use std::collections::HashMap;
-
-// safety: cannot do invalid things with the builder.
-pub unsafe trait Compilable<'src, 'path, 'gc> {
-	// no errors returned because compiling should never fail, that's parsing
-	fn compile(
-		self,
-		compiler: &mut Compiler<'src, 'path, 'gc>,
-		opts: &Options,
-	) -> Result<(), ParseError<'path>>;
-}
 
 /// A Compiler is used to construct [`Program`]s, which are then run via the [`Vm`](crate::Vm).
 pub struct Compiler<'src, 'path, 'gc> {

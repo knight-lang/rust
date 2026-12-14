@@ -1,4 +1,3 @@
-mod ast;
 mod function;
 
 #[cfg(feature = "check-parens")]
@@ -6,7 +5,7 @@ mod parens;
 
 use super::VariableName;
 use crate::parser::{ParseError, ParseErrorKind, Parseable};
-use crate::program::{Compilable, Compiler, DeferredJump, JumpIndex, Program};
+use crate::program::{Compiler, DeferredJump, JumpIndex, Program};
 use crate::span::{ProgramSource, Span};
 use crate::Gc;
 use crate::{Environment, Options};
@@ -251,23 +250,37 @@ impl<'env, 'src, 'path, 'gc> Parser<'env, 'src, 'path, 'gc> {
 	fn parse_expression_without_depth(&mut self) -> Result<(), ParseError<'path>> {
 		self.strip_whitespace_and_comments();
 
-		if let Some(int) = crate::value::Integer::parse(self)? {
-			return int.compile(&mut self.compiler, self.env.opts());
+		if let Some(integer) = crate::value::Integer::parse(self)? {
+			self.compiler.push_constant(integer.into());
+			return Ok(());
 		}
-		if let Some(x) = crate::value::Boolean::parse(self)? {
-			return x.compile(&mut self.compiler, self.env.opts());
+
+		if let Some(boolean) = crate::value::Boolean::parse(self)? {
+			self.compiler.push_constant(boolean.into());
+			return Ok(());
 		}
-		if let Some(x) = crate::value::Null::parse(self)? {
-			return x.compile(&mut self.compiler, self.env.opts());
+
+		if let Some(null) = crate::value::Null::parse(self)? {
+			self.compiler.push_constant(null.into());
+			return Ok(());
 		}
-		if let Some(x) = crate::value::List::parse(self)? {
-			return x.compile(&mut self.compiler, self.env.opts());
+
+		if let Some(list) = crate::value::List::parse(self)? {
+			unsafe {
+				list.with_inner(|inner| self.compiler.push_constant(inner.into()));
+			}
+			return Ok(());
 		}
-		if let Some(x) = crate::value::KnString::parse(self)? {
-			return x.compile(&mut self.compiler, self.env.opts());
+		if let Some(string) = crate::value::KnString::parse(self)? {
+			unsafe {
+				string.with_inner(|inner| self.compiler.push_constant(inner.into()));
+			}
+			return Ok(());
 		}
-		if let Some(x) = VariableName::parse(self)? {
-			return x.compile(&mut self.compiler, self.env.opts());
+
+		if let Some((varname, span)) = VariableName::parse(self)? {
+			self.compiler.get_variable(varname, self.env.opts()).map_err(|err| err.error(span))?;
+			return Ok(());
 		}
 
 		#[cfg(feature = "check-parens")]

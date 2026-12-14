@@ -1,6 +1,5 @@
 use crate::gc::GcRoot;
 use crate::parser::{ParseError, ParseErrorKind, Parseable, Parser};
-use crate::program::{Compilable, Compiler};
 use crate::strings::{Character, Encoding};
 use crate::value::{Boolean, KnString, List, NamedType, ToBoolean, ToKnString, ToList};
 use crate::{Environment, Options};
@@ -426,17 +425,6 @@ impl<'path> Parseable<'_, 'path, '_> for Integer {
 			.and_then(|int| Self::new(int, parser.opts()).ok())
 			.map(Some)
 			.ok_or_else(|| parser.error(ParseErrorKind::IntegerLiteralOverflow))
-	}
-}
-
-unsafe impl<'path> Compilable<'_, 'path, '_> for Integer {
-	fn compile(
-		self,
-		compiler: &mut Compiler<'_, 'path, '_>,
-		_: &Options,
-	) -> Result<(), ParseError<'path>> {
-		compiler.push_constant(self.into());
-		Ok(())
 	}
 }
 

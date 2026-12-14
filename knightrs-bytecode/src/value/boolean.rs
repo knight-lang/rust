@@ -1,8 +1,7 @@
 use crate::gc::GcRoot;
 use crate::parser::{ParseError, Parseable, Parser};
-use crate::program::{Compilable, Compiler};
 use crate::value::{Integer, KnString, List, NamedType, ToInteger, ToKnString, ToList};
-use crate::{Environment, Options};
+use crate::Environment;
 
 /// The boolean type within Knight.
 pub type Boolean = bool;
@@ -82,16 +81,5 @@ impl<'path> Parseable<'_, 'path, '_> for Boolean {
 
 		parser.strip_keyword_function();
 		Ok(Some(chr == 'T'))
-	}
-}
-
-unsafe impl<'path> Compilable<'_, 'path, '_> for Boolean {
-	fn compile(
-		self,
-		compiler: &mut Compiler<'_, 'path, '_>,
-		_: &Options,
-	) -> Result<(), ParseError<'path>> {
-		compiler.push_constant(self.into());
-		Ok(())
 	}
 }
