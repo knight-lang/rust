@@ -1,13 +1,14 @@
 #![allow(unused)]
-use crate::parser::{ParseError, SourceLocation, VariableName};
+use crate::parser::{ParseError, VariableName};
 use crate::program::{Compilable, Compiler, JumpWhen};
+use crate::span::Span;
 use crate::vm::Opcode;
 use crate::Options;
 use crate::Value;
 
 pub struct Ast<'s, 'p, 'gc> {
 	inner: AstInner<'s, 'p, 'gc>,
-	location: SourceLocation<'p>,
+	location: Span<'p>,
 }
 
 pub enum AstInner<'s, 'p, 'gc> {

@@ -1,4 +1,4 @@
-use crate::parser::SourceLocation;
+use crate::span::Span;
 use crate::strings::StringError;
 use std::fmt::{self, Display, Formatter};
 
@@ -11,7 +11,7 @@ pub struct ParseError<'path> {
 	pub kind: ParseErrorKind,
 
 	/// Where the error happened.
-	pub whence: SourceLocation<'path>,
+	pub span: Span<'path>,
 }
 
 impl std::error::Error for ParseError<'_> {
@@ -22,7 +22,7 @@ impl std::error::Error for ParseError<'_> {
 
 impl Display for ParseError<'_> {
 	fn fmt(&self, f: &mut Formatter) -> fmt::Result {
-		write!(f, "{}: {}", self.whence, self.kind)
+		write!(f, "{}: {}", self.span, self.kind)
 	}
 }
 
@@ -105,7 +105,7 @@ pub enum ParseErrorKind {
 impl ParseErrorKind {
 	// this tuple is a huge hack. maybe when i remove it i can also remove `'filename`
 	#[must_use]
-	pub fn error(self, whence: SourceLocation<'_>) -> ParseError<'_> {
-		ParseError { whence, kind: self }
+	pub fn error(self, span: Span<'_>) -> ParseError<'_> {
+		ParseError { span, kind: self }
 	}
 }

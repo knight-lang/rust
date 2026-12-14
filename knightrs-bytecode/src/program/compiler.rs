@@ -1,7 +1,8 @@
 use super::{DeferredJump, JumpIndex, JumpWhen, OpcodeAndOffset, Program};
 use crate::gc::Gc;
 use crate::options::Options;
-use crate::parser::{ParseError, ParseErrorKind, SourceLocation, VariableName};
+use crate::parser::{ParseError, ParseErrorKind, VariableName};
+use crate::span::Span;
 use crate::value::Value;
 use crate::vm::Opcode;
 
@@ -39,13 +40,13 @@ pub struct Compiler<'src, 'path, 'gc> {
 	// the index into `code`) to a source location; Only the first bytecode from each line is added,
 	// so when looking up in the `source_lines`, you need to
 	#[cfg(feature = "stacktrace")]
-	source_lines: HashMap<usize, SourceLocation<'path>>,
+	source_lines: HashMap<usize, Span<'path>>,
 
 	// Only enabled when stacktrace printing is enabled, this is a mapping of jump indices (which
 	// correspond to the first instruction of a [`Block`]) to the (optional) name of the block, and
 	// the location where the block was declared.
 	#[cfg(feature = "stacktrace")]
-	block_locations: HashMap<JumpIndex, (Option<VariableName<'src>>, SourceLocation<'path>)>,
+	block_locations: HashMap<JumpIndex, (Option<VariableName<'src>>, Span<'path>)>,
 
 	// TODO: not public
 	pub loops: Vec<(JumpIndex, Vec<DeferredJump>)>,
@@ -59,7 +60,7 @@ impl<'src, 'path, 'gc> Compiler<'src, 'path, 'gc> {
 	#[cfg(feature = "extensions")]
 	pub const ARGV_VARIABLE_INDEX: usize = 0;
 
-	pub fn new(start: SourceLocation<'path>, gc: &'gc Gc) -> Self {
+	pub fn new(start: Span<'path>, gc: &'gc Gc) -> Self {
 		#[cfg(not(feature = "stacktrace"))]
 		let _ = start;
 
@@ -149,8 +150,8 @@ impl<'src, 'path, 'gc> Compiler<'src, 'path, 'gc> {
 
 	/// Indicates that a new line of code, located at `loc`, is about to begin. Used for stacktraces.
 	#[cfg(feature = "stacktrace")]
-	pub fn record_source_location(&mut self, loc: SourceLocation<'path>) {
-		self.source_lines.insert(self.code.len(), loc);
+	pub fn record_source_location(&mut self, span: Span<'path>) {
+		self.source_lines.insert(self.code.len(), span);
 	}
 
 	/// Indicates that at the offset `whence`, a block named `name` with the source location `loc`
@@ -158,11 +159,11 @@ impl<'src, 'path, 'gc> Compiler<'src, 'path, 'gc> {
 	#[cfg(feature = "stacktrace")]
 	pub fn record_block(
 		&mut self,
-		loc: SourceLocation<'path>,
+		span: Span<'path>,
 		whence: JumpIndex,
 		name: Option<VariableName<'src>>,
 	) {
-		self.block_locations.insert(whence, (name, loc));
+		self.block_locations.insert(whence, (name, span));
 	}
 
 	/// Writes a jump to `index`, which will only be run if `when` is valid.
