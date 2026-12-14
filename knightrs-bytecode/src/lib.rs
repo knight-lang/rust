@@ -27,14 +27,12 @@ macro_rules! bug {
 mod container;
 pub mod env;
 pub mod error;
-pub mod iseq;
-pub mod span;
-
-// #[warn(unused)]
 pub mod gc;
+pub mod iseq;
 pub mod options;
 pub mod parser;
 pub mod program;
+pub mod span;
 pub mod strings;
 
 pub mod value;

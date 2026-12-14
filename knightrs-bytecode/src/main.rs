@@ -3,9 +3,9 @@ mod cli;
 use cli::CliOpts;
 use knightrs_bytecode::env::Environment;
 use knightrs_bytecode::gc::Gc;
-use knightrs_bytecode::parser::{source_location, Parser};
+use knightrs_bytecode::parser::Parser;
+use knightrs_bytecode::span::ProgramSource;
 use knightrs_bytecode::vm::Vm;
-use source_location::ProgramSource;
 
 fn run(
 	env: &mut Environment<'_>,

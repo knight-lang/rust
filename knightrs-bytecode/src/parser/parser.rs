@@ -5,10 +5,9 @@ mod function;
 mod parens;
 
 use super::VariableName;
-use crate::parser::{
-	source_location::ProgramSource, ParseError, ParseErrorKind, Parseable, SourceLocation,
-};
+use crate::parser::{ParseError, ParseErrorKind, Parseable};
 use crate::program::{Compilable, Compiler, DeferredJump, JumpIndex, Program};
+use crate::span::{ProgramSource, Span};
 use crate::Gc;
 use crate::{Environment, Options};
 
@@ -39,7 +38,7 @@ fn validate_source<'path>(
 	// 1 + because line numbering starts at 1
 	let lineno = 1 + source.as_bytes().iter().take(err.position).filter(|&&c| c == b'\n').count();
 
-	let whence = SourceLocation::new(filename, lineno);
+	let whence = Span::new(filename, lineno.try_into().unwrap());
 	Err(ParseErrorKind::InvalidCharInEncoding(opts.encoding, err.character).error(whence))
 }
 
@@ -53,7 +52,7 @@ impl<'env, 'src, 'path, 'gc> Parser<'env, 'src, 'path, 'gc> {
 		validate_source(source, filename, env.opts())?;
 
 		Ok(Self {
-			compiler: Compiler::new(SourceLocation::new(filename, 1), env.gc()),
+			compiler: Compiler::new(Span::new(filename, 1.try_into().unwrap()), env.gc()),
 			env,
 			filename,
 			source,
@@ -192,8 +191,8 @@ impl<'env, 'src, 'path, 'gc> Parser<'env, 'src, 'path, 'gc> {
 	}
 
 	#[must_use]
-	pub fn location(&self) -> SourceLocation<'path> {
-		SourceLocation::new(self.filename, self.lineno)
+	pub fn location(&self) -> Span<'path> {
+		Span::new(self.filename, self.lineno.try_into().unwrap())
 	}
 
 	/// Removes the remainder of a keyword function.

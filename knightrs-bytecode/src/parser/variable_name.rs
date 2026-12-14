@@ -1,8 +1,9 @@
-use super::{ParseErrorKind, Parseable, SourceLocation};
+use super::{ParseErrorKind, Parseable};
 use crate::container::RcOrRef;
 use crate::options::Options;
 use crate::parser::{ParseError, Parser};
 use crate::program::{Compilable, Compiler};
+use crate::span::Span;
 use crate::strings::KnStr;
 
 use std::fmt::{self, Debug, Display, Formatter};
@@ -64,7 +65,7 @@ impl<'src> VariableName<'src> {
 }
 
 impl<'src, 'path> Parseable<'src, 'path, '_> for VariableName<'src> {
-	type Output = (Self, SourceLocation<'path>);
+	type Output = (Self, Span<'path>);
 
 	fn parse(
 		parser: &mut Parser<'_, 'src, 'path, '_>,
@@ -85,9 +86,7 @@ impl<'src, 'path> Parseable<'src, 'path, '_> for VariableName<'src> {
 	}
 }
 
-unsafe impl<'src, 'path> Compilable<'src, 'path, '_>
-	for (VariableName<'src>, SourceLocation<'path>)
-{
+unsafe impl<'src, 'path> Compilable<'src, 'path, '_> for (VariableName<'src>, Span<'path>) {
 	fn compile(
 		self,
 		compiler: &mut Compiler<'src, '_, '_>,

@@ -212,7 +212,7 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 		use crate::vm::stacktrace::{Callsite, Stacktrace};
 
 		Stacktrace::new(self.callstack.iter().map(|&idx| {
-			let loc = self.program.source_location_at(idx);
+			let loc = self.program.span_at(idx);
 			Callsite::new(self.block_name_at(idx), loc)
 		}))
 	}
@@ -244,7 +244,7 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 			}
 
 			#[cfg(feature = "debugger")]
-			let sl = self.program.source_location_at(self.current_index);
+			let sl = self.program.span_at(self.current_index);
 
 			self.current_index += 1;
 
@@ -761,11 +761,8 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 		program: &crate::strings::KnStr,
 		env: &mut Environment<'gc2>,
 	) -> crate::Result<Value<'gc2>> {
-		let parser = crate::parser::Parser::new(
-			env,
-			crate::parser::source_location::ProgramSource::Eval,
-			program.as_str(),
-		)?;
+		let parser =
+			crate::parser::Parser::new(env, crate::span::ProgramSource::Eval, program.as_str())?;
 		let program = parser.parse_program()?;
 		Vm::new(&program, env).run_entire_program_without_argv()
 	}

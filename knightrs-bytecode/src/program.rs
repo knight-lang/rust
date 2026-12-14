@@ -1,7 +1,7 @@
 mod compiler;
 
 #[cfg(feature = "stacktrace")]
-use crate::parser::SourceLocation;
+use crate::span::Span;
 #[cfg(feature = "stacktrace")]
 use std::collections::HashMap;
 
@@ -33,7 +33,7 @@ pub struct Program<'src, 'path, 'gc> {
 	// (to improve efficiency), so when looking up in `source_lines`, if a value doesn't exist you
 	// need to iterate backwards until you find one.
 	#[cfg(feature = "stacktrace")]
-	source_lines: HashMap<usize, SourceLocation<'path>>,
+	source_lines: HashMap<usize, Span<'path>>,
 
 	// Only enabled when stacktrace printing is enabled, this is a mapping of jump indices (which
 	// correspond to the first instruction of a [`Block`]) to the (optional) name of the block, and
@@ -41,7 +41,7 @@ pub struct Program<'src, 'path, 'gc> {
 	#[cfg(feature = "stacktrace")]
 	#[allow(unused)] // TODO: do we need it?
 	// (IMPL NOTE: Technically, do we need the source location? it's not currently used in msgs.)
-	block_locations: HashMap<JumpIndex, (Option<VariableName<'src>>, SourceLocation<'path>)>,
+	block_locations: HashMap<JumpIndex, (Option<VariableName<'src>>, Span<'path>)>,
 
 	// Needed for `'src` when debugger and stacktrace aren't enabled.
 	_ignored: (&'src (), &'path ()),
@@ -206,11 +206,11 @@ impl<'src, 'path, 'gc> Program<'src, 'path, 'gc> {
 
 	/// Gets the source location at the program offset `offset`.
 	///
-	/// If `offset` doesn't directly map to a known source location, [`source_location_at`] works
+	/// If `offset` doesn't directly map to a known source location, [`span_at`] works
 	/// backwards until one is found. (Offset of `0` always has a source location.)
 	#[cfg(feature = "stacktrace")]
 	#[must_use]
-	pub fn source_location_at(&self, mut offset: usize) -> SourceLocation<'path> {
+	pub fn span_at(&self, mut offset: usize) -> Span<'path> {
 		loop {
 			// Note that this will never go below zero, as the first line is always recorded
 			match self.source_lines.get(&offset) {

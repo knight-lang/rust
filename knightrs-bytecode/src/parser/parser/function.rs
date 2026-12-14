@@ -2,7 +2,7 @@ use crate::parser::{ParseError, ParseErrorKind, Parseable, Parser, VariableName}
 use crate::program::JumpWhen;
 use crate::vm::Opcode;
 
-use super::SourceLocation;
+use crate::span::Span;
 
 #[cfg(feature = "extensions")]
 use crate::value::KnString;
@@ -52,7 +52,7 @@ fn simple_opcode_for(func: char) -> Option<Opcode> {
 
 fn parse_argument<'path>(
 	parser: &mut Parser<'_, '_, 'path, '_>,
-	start: &SourceLocation<'path>,
+	span: Span<'path>,
 	fn_name: char,
 	arg: usize,
 ) -> Result<(), ParseError<'path>> {
@@ -64,14 +64,14 @@ fn parse_argument<'path>(
 					_ => false
 				} =>
 		{
-			Err(ParseErrorKind::MissingArgument(fn_name, arg).error(*start))
+			Err(ParseErrorKind::MissingArgument(fn_name, arg).error(span))
 		}
 		other => other,
 	}
 }
 
 fn parse_assignment<'path>(
-	start: SourceLocation<'path>,
+	span: Span<'path>,
 	parser: &mut Parser<'_, '_, 'path, '_>,
 ) -> Result<(), ParseError<'path>> {
 	parser.strip_whitespace_and_comments();
@@ -79,7 +79,7 @@ fn parse_assignment<'path>(
 	// TODO: handle `()` around variable name.
 	match super::VariableName::parse(parser) {
 		Err(err) if matches!(err.kind, ParseErrorKind::EmptySource) => {
-			return Err(ParseErrorKind::MissingArgument('=', 1).error(start));
+			return Err(ParseErrorKind::MissingArgument('=', 1).error(span));
 		}
 		Err(err) => return Err(err),
 		Ok(Some((name, location))) => {
@@ -87,9 +87,9 @@ fn parse_assignment<'path>(
 			parser.strip_whitespace_and_comments();
 			if parser.peek() == Some('B') {
 				parser.strip_keyword_function();
-				parse_block(start, parser, Some(name.clone()))?;
+				parse_block(span, parser, Some(name.clone()))?;
 			} else {
-				parse_argument(parser, &start, '=', 2)?;
+				parse_argument(parser, span, '=', 2)?;
 			}
 			// ew, cloning is not a good answer.
 			let opts = (*parser.opts()).clone();
@@ -103,7 +103,7 @@ fn parse_assignment<'path>(
 				match parser.peek() {
 					Some('R') if parser.opts().extensions.builtin_fns.assign_to_random => {
 						parser.strip_keyword_function();
-						parse_argument(parser, &start, '=', 2)?;
+						parse_argument(parser, span, '=', 2)?;
 						unsafe {
 							parser
 								.compiler
@@ -113,8 +113,8 @@ fn parse_assignment<'path>(
 					}
 					Some('O') | Some('P') | Some('$') => todo!("assign to builtins"),
 					_ if parser.opts().extensions.builtin_fns.assign_to_strings => {
-						parse_argument(parser, &start, '=', 1)?;
-						parse_argument(parser, &start, '=', 2)?;
+						parse_argument(parser, span, '=', 1)?;
+						parse_argument(parser, span, '=', 2)?;
 						unsafe {
 							parser.compiler().opcode_without_offset(Opcode::SetDynamicVar);
 						}
@@ -124,7 +124,7 @@ fn parse_assignment<'path>(
 				}
 			}
 
-			return Err(ParseErrorKind::CanOnlyAssignToVariables.error(start));
+			return Err(ParseErrorKind::CanOnlyAssignToVariables.error(span));
 		}
 	}
 
@@ -132,7 +132,7 @@ fn parse_assignment<'path>(
 }
 
 fn parse_block<'src, 'path>(
-	start: SourceLocation<'path>,
+	span: Span<'path>,
 	parser: &mut Parser<'_, 'src, 'path, '_>,
 	name: Option<VariableName<'src>>,
 ) -> Result<(), ParseError<'path>> {
@@ -140,7 +140,7 @@ fn parse_block<'src, 'path>(
 	let jump_after = parser.compiler().defer_jump(JumpWhen::Always);
 
 	let jump_index = parser.compiler().jump_index();
-	parse_argument(parser, &start, 'B', 1)?;
+	parse_argument(parser, span, 'B', 1)?;
 	unsafe {
 		parser.compiler().opcode_without_offset(Opcode::Return);
 		jump_after.jump_to_current(parser.compiler());
@@ -149,7 +149,7 @@ fn parse_block<'src, 'path>(
 	parser.compiler().push_constant(crate::value::Block::new(jump_index).into());
 
 	#[cfg(feature = "debugger")]
-	parser.compiler().record_block(start, jump_index, name);
+	parser.compiler().record_block(span, jump_index, name);
 	#[cfg(not(feature = "debugger"))]
 	let _ = name;
 
@@ -172,14 +172,14 @@ impl Function {
 		#[cfg(not(feature = "extensions"))]
 		let _ = full_name;
 
-		let start = parser.location();
+		let span = parser.location();
 
 		// Handle opcodes without anything special
 		if let Some(simple_opcode) = simple_opcode_for(fn_name) {
 			debug_assert!(!simple_opcode.takes_offset()); // no simple opcodes take offsets
 
 			for arg in 0..simple_opcode.arity() {
-				parse_argument(parser, &start, fn_name, arg + 1)?;
+				parse_argument(parser, span, fn_name, arg + 1)?;
 			}
 
 			unsafe {
@@ -192,7 +192,7 @@ impl Function {
 
 		// This is a simple op, except its arity is 0 so it never pops.
 		if fn_name == 'D' {
-			parse_argument(parser, &start, fn_name, 1)?;
+			parse_argument(parser, span, fn_name, 1)?;
 			unsafe {
 				// todo: rename to simple opcode?
 				parser.compiler.opcode_without_offset(Opcode::Dump);
@@ -203,24 +203,24 @@ impl Function {
 		// Non-simple ones
 		match fn_name {
 			';' => {
-				parse_argument(parser, &start, fn_name, 1)?;
+				parse_argument(parser, span, fn_name, 1)?;
 				unsafe {
 					parser.compiler.opcode_without_offset(Opcode::Pop);
 				}
-				parse_argument(parser, &start, fn_name, 2)?;
+				parse_argument(parser, span, fn_name, 2)?;
 				Ok(true)
 			}
 
 			// technically not needed, as it wont ever get here. same with the if
 			#[cfg(feature = "check-parens")]
 			':' if parser.opts().check_parens => {
-				parse_argument(parser, &start, fn_name, 1)?;
+				parse_argument(parser, span, fn_name, 1)?;
 				Ok(true)
 			}
-			'=' => parse_assignment(start, parser).and(Ok(true)),
-			'B' => parse_block(start, parser, None).and(Ok(true)),
+			'=' => parse_assignment(span, parser).and(Ok(true)),
+			'B' => parse_block(span, parser, None).and(Ok(true)),
 			'&' | '|' => {
-				parse_argument(parser, &start, fn_name, 1)?;
+				parse_argument(parser, span, fn_name, 1)?;
 				unsafe {
 					parser.compiler().opcode_without_offset(Opcode::Dup);
 				}
@@ -233,21 +233,21 @@ impl Function {
 					// delete the value we dont want
 					parser.compiler().opcode_without_offset(Opcode::Pop);
 				}
-				parse_argument(parser, &start, fn_name, 2)?;
+				parse_argument(parser, span, fn_name, 2)?;
 				unsafe {
 					end.jump_to_current(parser.compiler());
 				}
 				Ok(true)
 			}
 			'I' => {
-				parse_argument(parser, &start, fn_name, 1)?;
+				parse_argument(parser, span, fn_name, 1)?;
 				let to_false = parser.compiler().defer_jump(JumpWhen::False);
-				parse_argument(parser, &start, fn_name, 2)?;
+				parse_argument(parser, span, fn_name, 2)?;
 				let to_end = parser.compiler().defer_jump(JumpWhen::Always);
 				unsafe {
 					to_false.jump_to_current(parser.compiler());
 				}
-				parse_argument(parser, &start, fn_name, 3)?;
+				parse_argument(parser, span, fn_name, 3)?;
 				unsafe {
 					to_end.jump_to_current(parser.compiler());
 				}
@@ -256,11 +256,11 @@ impl Function {
 			'W' => {
 				let while_start = parser.compiler().jump_index();
 
-				parse_argument(parser, &start, fn_name, 1)?;
+				parse_argument(parser, span, fn_name, 1)?;
 				let deferred = parser.compiler().defer_jump(JumpWhen::False);
 				parser.loops.push((while_start, vec![deferred]));
 
-				parse_argument(parser, &start, fn_name, 2)?;
+				parse_argument(parser, span, fn_name, 2)?;
 				unsafe {
 					parser.compiler().opcode_without_offset(Opcode::Pop);
 					parser.compiler().jump_to(JumpWhen::Always, while_start);
@@ -280,7 +280,7 @@ impl Function {
 			// Extensions
 			#[cfg(feature = "extensions")]
 			'E' if parser.opts().extensions.functions.eval => {
-				parse_argument(parser, &start, 'E', 1)?;
+				parse_argument(parser, span, 'E', 1)?;
 				// SAFETY: We've already parsed the use argument.
 				unsafe {
 					parser.compiler.interupt(Interrupt::Eval);
@@ -290,7 +290,7 @@ impl Function {
 
 			#[cfg(feature = "extensions")]
 			'V' if parser.opts().extensions.functions.eval => {
-				parse_argument(parser, &start, 'V', 1)?;
+				parse_argument(parser, span, 'V', 1)?;
 				// SAFETY: We've already parsed the use argument.
 				unsafe {
 					parser.compiler.interupt(Interrupt::Variable);
@@ -300,7 +300,7 @@ impl Function {
 
 			#[cfg(feature = "extensions")]
 			'`' if parser.opts().extensions.functions.eval => {
-				parse_argument(parser, &start, '`', 1)?;
+				parse_argument(parser, span, '`', 1)?;
 				// SAFETY: We've already parsed the use argument.
 				unsafe {
 					parser.compiler.interupt(Interrupt::System);
@@ -310,7 +310,7 @@ impl Function {
 
 			#[cfg(feature = "extensions")]
 			'U' if parser.opts().extensions.functions.r#use => {
-				parse_argument(parser, &start, 'U', 1)?;
+				parse_argument(parser, span, 'U', 1)?;
 				// SAFETY: We've already parsed the use argument.
 				unsafe {
 					parser.compiler.interupt(Interrupt::Use);
@@ -329,7 +329,7 @@ impl Function {
 				loop {
 					match parser
 						.advance()
-						.ok_or_else(|| ParseErrorKind::MissingEndingQuote('"').error(start))?
+						.ok_or_else(|| ParseErrorKind::MissingEndingQuote('"').error(span))?
 					{
 						'"' => break,
 						'{' => {
@@ -344,7 +344,7 @@ impl Function {
 								Err(err) if matches!(err.kind, ParseErrorKind::UnknownTokenStart('}')) => {
 									assert!(parser.advance_if('}').is_some()); // TODO: can this assertion fail?
 								}
-								_other => return Err(ParseErrorKind::UnmatchedClosingBrace.error(start)),
+								_other => return Err(ParseErrorKind::UnmatchedClosingBrace.error(span)),
 							}
 
 							// SAFETY: We compiled the previous string and this one
@@ -356,7 +356,7 @@ impl Function {
 						}
 						'\\' => match parser
 							.advance()
-							.ok_or_else(|| ParseErrorKind::MissingEndingQuote('"').error(start))?
+							.ok_or_else(|| ParseErrorKind::MissingEndingQuote('"').error(span))?
 						{
 							'n' => acc.push('\n'),
 							't' => acc.push('\t'),
@@ -372,7 +372,7 @@ impl Function {
 									.and_then(|hi| {
 										parser.advance_if(|c: char| c.is_ascii_hexdigit()).map(|lo| (hi, lo))
 									})
-									.ok_or_else(|| ParseErrorKind::MissingEndingQuote('"').error(start))?;
+									.ok_or_else(|| ParseErrorKind::MissingEndingQuote('"').error(span))?;
 								let joined = (hi.to_digit(16).unwrap() << 4) | (lo.to_digit(16).unwrap());
 								let _c = crate::strings::Character::new(
 									joined as u8 as char,
@@ -384,9 +384,7 @@ impl Function {
 								acc.push(joined as u8 as char);
 							}
 
-							other => {
-								return Err(ParseErrorKind::UnknownEscapeSequence(other).error(start))
-							}
+							other => return Err(ParseErrorKind::UnknownEscapeSequence(other).error(span)),
 						},
 						other => acc.push(other),
 					}
@@ -438,16 +436,16 @@ impl Function {
 					Ok(true)
 				}
 				"SORT" if parser.opts().extensions.functions.xsort => {
-					parse_argument(parser, &start, 'X', 1)?; // TODO: `X` sucks here.
-																		  // SAFETY: argument is already on the stack
+					parse_argument(parser, span, 'X', 1)?; // TODO: `X` sucks here.
+																		// SAFETY: argument is already on the stack
 					unsafe {
 						parser.compiler.interupt(Interrupt::Sort);
 					}
 					Ok(true)
 				}
-				_ => Err(ParseErrorKind::UnknownExtensionFunction(full_name.to_string()).error(start)),
+				_ => Err(ParseErrorKind::UnknownExtensionFunction(full_name.to_string()).error(span)),
 			},
-			_ => Err(ParseErrorKind::UnknownTokenStart(fn_name).error(start)),
+			_ => Err(ParseErrorKind::UnknownTokenStart(fn_name).error(span)),
 		}
 	}
 }

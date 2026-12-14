@@ -1,4 +1,5 @@
-use crate::parser::{SourceLocation, VariableName};
+use crate::parser::VariableName;
+use crate::span::Span;
 use std::fmt::{self, Display, Formatter};
 
 /// A stacktrace---the list of [`Callsite`]s a program's been to.
@@ -32,7 +33,7 @@ impl Display for Stacktrace<'_, '_> {
 /// A location within a program's execution.
 #[derive(Debug, Clone)]
 pub struct Callsite<'src, 'path> {
-	location: SourceLocation<'path>,
+	span: Span<'path>,
 	fn_name: Option<VariableName<'src>>,
 }
 
@@ -40,8 +41,8 @@ impl<'src, 'path> Callsite<'src, 'path> {
 	/// Creates a new [`Callsite`]. The `fn_name` can be supplied to indicate the call happened within
 	/// a function.
 	#[must_use]
-	pub fn new(fn_name: Option<VariableName<'src>>, location: SourceLocation<'path>) -> Self {
-		Self { location, fn_name }
+	pub fn new(fn_name: Option<VariableName<'src>>, span: Span<'path>) -> Self {
+		Self { span, fn_name }
 	}
 
 	/// The name of function, if present.
@@ -52,14 +53,14 @@ impl<'src, 'path> Callsite<'src, 'path> {
 
 	/// The name of function, if present.
 	#[must_use]
-	pub fn location(&self) -> SourceLocation<'path> {
-		self.location
+	pub fn span(&self) -> Span<'path> {
+		self.span
 	}
 }
 
 impl Display for Callsite<'_, '_> {
 	fn fmt(&self, f: &mut Formatter) -> fmt::Result {
-		write!(f, "{}", self.location)?;
+		write!(f, "{}", self.span)?;
 
 		if let Some(ref fn_name) = self.fn_name {
 			write!(f, " (function {fn_name})")?;
