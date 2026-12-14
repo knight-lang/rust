@@ -1,10 +1,9 @@
 use crate::gc::GcRoot;
 use crate::parser::{ParseError, Parseable, Parser};
-use crate::program::{Compilable, Compiler};
 use crate::value::{
 	Boolean, Integer, KnString, List, NamedType, ToBoolean, ToInteger, ToKnString, ToList,
 };
-use crate::{Environment, Options};
+use crate::Environment;
 use std::fmt::{self, Debug, Formatter};
 
 /// Represents the `NULL` value within Knight.
@@ -72,16 +71,5 @@ impl<'path> Parseable<'_, 'path, '_> for Null {
 
 		parser.strip_keyword_function();
 		Ok(Some(Self))
-	}
-}
-
-unsafe impl<'path> Compilable<'_, 'path, '_> for Null {
-	fn compile(
-		self,
-		compiler: &mut Compiler<'_, 'path, '_>,
-		_: &Options,
-	) -> Result<(), ParseError<'path>> {
-		compiler.push_constant(self.into());
-		Ok(())
 	}
 }

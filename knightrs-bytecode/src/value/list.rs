@@ -1,6 +1,5 @@
 use crate::gc::{self, AsValueInner, GarbageCollected, Gc, GcRoot, ValueInner};
 use crate::parser::{ParseError, Parseable, Parser};
-use crate::program::{Compilable, Compiler};
 use crate::strings::KnStr;
 use crate::value::{Boolean, Integer, KnString, NamedType, ToBoolean, ToInteger, ToKnString};
 use crate::{Environment, Options};
@@ -598,19 +597,5 @@ impl<'gc, 'path> Parseable<'_, 'path, 'gc> for List<'gc> {
 		}
 
 		Ok(Some(GcRoot::new_unchecked(Self::default())))
-	}
-}
-
-unsafe impl<'gc, 'path> Compilable<'_, 'path, 'gc> for GcRoot<'gc, List<'gc>> {
-	fn compile(
-		self,
-		compiler: &mut Compiler<'_, 'path, 'gc>,
-		_: &Options,
-	) -> Result<(), ParseError<'path>> {
-		// TODO: SAFETY CHECK: compiler must have a reference to `self`
-		unsafe {
-			self.with_inner(|inner| compiler.push_constant(inner.into()));
-		}
-		Ok(())
 	}
 }

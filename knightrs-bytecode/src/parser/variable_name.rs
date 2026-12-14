@@ -2,7 +2,6 @@ use super::{ParseErrorKind, Parseable};
 use crate::container::RcOrRef;
 use crate::options::Options;
 use crate::parser::{ParseError, Parser};
-use crate::program::{Compilable, Compiler};
 use crate::span::Span;
 use crate::strings::KnStr;
 
@@ -83,16 +82,6 @@ impl<'src, 'path> Parseable<'src, 'path, '_> for VariableName<'src> {
 		Self::new(KnStr::new_unvalidated(name), parser.opts())
 			.map_err(|err| parser.error(err))
 			.map(|name| Some((name, start)))
-	}
-}
-
-unsafe impl<'src, 'path> Compilable<'src, 'path, '_> for (VariableName<'src>, Span<'path>) {
-	fn compile(
-		self,
-		compiler: &mut Compiler<'src, '_, '_>,
-		opts: &Options,
-	) -> Result<(), crate::parser::ParseError<'path>> {
-		compiler.get_variable(self.0, opts).map_err(|err| err.error(self.1))
 	}
 }
 
