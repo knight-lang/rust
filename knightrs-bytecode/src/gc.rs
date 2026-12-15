@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use std::collections::HashSet;
 use std::fmt::{self, Debug, Formatter};
 use std::mem::MaybeUninit;
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
 use crate::value::ValueAlign;
 
@@ -16,11 +16,18 @@ use crate::value::ValueAlign;
 #[must_use = "dropping `Gc` will leak all its memory"]
 pub struct Gc(RefCell<Inner>);
 
+impl Debug for Gc {
+	fn fmt(&self, f: &mut Formatter) -> fmt::Result {
+		f.debug_struct("Gc").finish()
+	}
+}
+
 struct Inner {
 	value_inners: Vec<*mut ValueInner>,
 	idx: usize,
 	roots: HashSet<*const ValueInner>,
 	paused: bool,
+	marking: AtomicBool,
 	mark_fns: HashMap<usize, Box<dyn Fn()>>,
 }
 
@@ -101,18 +108,26 @@ impl Gc {
 				roots: HashSet::new(),
 				idx: 0,
 				paused: false,
+				marking: AtomicBool::new(false),
 				mark_fns: HashMap::new(),
 			}
 			.into(),
 		)
 	}
 
-	// SAFETY: caller has to ensure that nothing allocated by `gc` escapes.
-	pub unsafe fn run<T>(self, func: impl FnOnce(&Self) -> T) -> T {
+	/// Executes a function, calling [`Gc::shutdown`] afterwards.
+	///
+	/// As this function consumes `self` directly, and only passes a reference to the `func`, it is
+	/// safe to call (as rust statically ensures no `'gc` references will outlive it.)
+	pub fn execute<T>(self, func: impl FnOnce(&Self) -> T) -> T {
 		let result = func(&self);
+
+		// SAFETY: This function consumes `self` directly, and only passes a reference to `func`,
+		// so there's no way that any live references to `self` will still exist.
 		unsafe {
 			self.shutdown();
 		}
+
 		result
 	}
 
@@ -129,10 +144,12 @@ impl Gc {
 
 	/// Shuts down the [`Gc`] by cleaning up all memory associated with it.
 	///
-	/// # Safety
+	/// # Safety <-- todo does this need to be safety?
 	/// Callers must ensure that no references to anything the [`Gc`] has created will be used after
 	/// calling this function.
 	unsafe fn shutdown(self) {
+		debug_assert!(!self.0.borrow().marking.load(Ordering::SeqCst)); // todo: which ordering?
+
 		// TODO: this borrow isnt sound
 		for &inner in &self.0.borrow().value_inners {
 			unsafe {
@@ -241,14 +258,12 @@ impl Gc {
 			}
 		}
 
-		/*
-		#[cfg(debug_assertions)] // always sweep after every allocation when testing
-		if !self.0.borrow().paused && false {
-			unsafe {
-				self.mark_and_sweep();
-			}
-		}
-		*/
+		// #[cfg(debug_assertions)]
+		// if !self.0.borrow().paused {
+		// 	unsafe {
+		// 		self.mark_and_sweep();
+		// 	}
+		// }
 
 		let inner = self.next_open_inner();
 
@@ -271,6 +286,17 @@ impl Gc {
 
 	// pub only for testing
 	pub unsafe fn mark_and_sweep(&self) {
+		// if we're currently marking, do not mark.
+		if self
+			.0
+			.borrow()
+			.marking
+			.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+			.is_err()
+		{
+			return;
+		}
+
 		for mark_fn in self.0.borrow().mark_fns.values() {
 			mark_fn();
 		}
@@ -296,6 +322,8 @@ impl Gc {
 				}
 			}
 		}
+
+		self.0.borrow().marking.store(false, Ordering::SeqCst);
 	}
 }
 
