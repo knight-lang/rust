@@ -1,7 +1,10 @@
+// TODO: this entire file uses `&self` references, which means we can't access things concurrently
+// behind a mutable reference and a normal reference.
+use std::marker::PhantomData;
 use std::mem::{align_of, size_of, MaybeUninit};
 use std::sync::atomic::{AtomicU8, Ordering};
 
-use crate::gc::{Allocated, Markable};
+use crate::gc::{Allocated, Flags, Markable};
 use crate::value::{KnString, List};
 
 /// An intentionally-empty type used to force alignments of enclosing structs to be
@@ -40,37 +43,24 @@ pub(crate) struct GcSlot {
 sa::const_assert_eq!(size_of::<GcSlot>(), GcSlot::SLOT_SIZE);
 sa::assert_eq_align!(GcSlot, Alignment);
 
-bitflags::bitflags! {
-	pub(crate) struct Flags: u8 {
-		/// Indicates a value has been marked active during a mark-and-sweep.
-		const GC_MARKED = 1 << 0;
+pub struct SlotBuilder<'gc, T> {
+	slot: *mut GcSlot,
+	_phantom: PhantomData<(&'gc (), T)>,
+}
 
-		/// Indicates a value is static, and shouldn't be a part of the GC cycle.
-		const GC_STATIC = 1 << 1;
+impl<'gc, T: GcSlotable<'gc>> SlotBuilder<'gc, T> {
+	pub(super) unsafe fn new(slot: *mut GcSlot, custom_flags: Flags) -> Self {
+		debug_assert!(!custom_flags.contains(Flags::NON_CUSTOM_MASK));
 
-		/// The first flag that types can use in their [`GcSlotable::TYPE_REPR`].
-		const TYPE_0 = 1 << 2;
+		unsafe {
+			GcSlot::set_flags(slot, T::TYPE_REPR | custom_flags);
+		}
 
-		/// The second flag that types can use in their [`GcSlotable::TYPE_REPR`].
-		const TYPE_1 = 1 << 3;
+		Self { slot, _phantom: PhantomData }
+	}
 
-		/// The mask that's used to find the type flags.
-		const TYPE_MASK = Self::TYPE_0.union(Self::TYPE_1).bits();
-
-		/// A mask for every type that's not custom
-		const NON_CUSTOM_MASK = Self::GC_MARKED.union(Self::GC_STATIC).union(Self::TYPE_MASK).bits();
-
-		/// An unused flag that types can use for their own purposes.
-		const CUSTOM_0 = 1 << 4;
-
-		/// An unused flag that types can use for their own purposes.
-		const CUSTOM_1 = 1 << 5;
-
-		/// An unused flag that types can use for their own purposes.
-		const CUSTOM_2 = 1 << 6;
-
-		/// An unused flag that types can use for their own purposes.
-		const CUSTOM_3 = 1 << 7;
+	pub unsafe fn finish(self) -> T {
+		todo!()
 	}
 }
 
@@ -120,12 +110,16 @@ impl GcSlot {
 	///
 	/// # Safety
 	/// flags needs to be valid. or something? i need to figure out how safety with slots works.
-	pub(super) unsafe fn set_flags(&self, flags: Flags) {
-		self.flags.store(flags.bits(), Ordering::SeqCst);
+	pub(super) unsafe fn set_flags(this: *const Self, flags: Flags) {
+		unsafe { &*Self::flags(this) }.store(flags.bits(), Ordering::SeqCst);
+	}
+
+	fn flags(this: *const Self) -> *const AtomicU8 {
+		unsafe { &raw const (*this).flags }
 	}
 
 	/// Fetches the flags for the `GcSlot`.
-	fn flags(&self) -> Flags {
+	fn flags_old(&self) -> Flags {
 		Flags::from_bits(self.flags.load(Ordering::SeqCst)).unwrap()
 	}
 
@@ -136,7 +130,7 @@ impl GcSlot {
 
 	/// Returns whether this slot has been marked
 	pub fn is_marked(&self) -> bool {
-		self.flags().contains(Flags::GC_MARKED)
+		self.flags_old().contains(Flags::GC_MARKED)
 	}
 
 	/// Attempts to convert `self` to a `T`, returning `None` if the `self` doesn't contain a `T`.
@@ -144,8 +138,8 @@ impl GcSlot {
 	/// # Safety
 	/// The caller must ensure that the `data` of `self` is suitably initialized for a value of
 	/// type `T`, if `self` indeed is a `T`.
-	pub unsafe fn downcast<T: GcSlotable>(&self) -> Option<T> {
-		if (self.flags() & Flags::TYPE_MASK).contains(T::TYPE_REPR) {
+	pub unsafe fn downcast<'x, T: GcSlotable<'x>>(&'x self) -> Option<T> {
+		if (self.flags_old() & Flags::TYPE_MASK).contains(T::TYPE_REPR) {
 			// SAFETY: `GcSlotable` implementations ensure that `T::TYPE_REPR` uniquely picks out
 			// `T`, and the caller guarantees that data has all been initialized.
 			Some(unsafe { T::from_raw(self) })
@@ -166,61 +160,64 @@ impl GcSlot {
 			return;
 		}
 
-		if let Some(list) = unsafe { self.downcast::<List>() } {
-			unsafe {
-				list.mark();
-			}
-			return;
-		}
+		todo!()
+		// if let Some(list) = unsafe { self.downcast::<List>() } {
+		// 	unsafe {
+		// 		list.mark();
+		// 	}
+		// 	return;
+		// }
 
-		#[cfg(feature = "custom-types")]
-		if let Some(custom) = unsafe { self.downcast::<Custom>() } {
-			unsafe {
-				custom.mark();
-			}
-			return;
-		}
+		// #[cfg(feature = "custom-types")]
+		// if let Some(custom) = unsafe { self.downcast::<Custom>() } {
+		// 	unsafe {
+		// 		custom.mark();
+		// 	}
+		// 	return;
+		// }
 
-		// no marking for strings
-		debug_assert!(unsafe { self.downcast::<KnString>() }.is_some(), "what other type is there?");
+		// // no marking for strings
+		// debug_assert!(unsafe { self.downcast::<KnString>() }.is_some(), "what other type is there?");
 	}
 
 	pub(super) unsafe fn deallocate(&self) {
 		// If it's static, then don't deallocat eit.
-		if self.flags().contains(Flags::GC_STATIC) {
+		if self.flags_old().contains(Flags::GC_STATIC) {
 			return;
 		}
 
-		if let Some(string) = unsafe { self.downcast::<KnString>() } {
-			unsafe {
-				string.deallocate();
-			}
-		} else if let Some(list) = unsafe { self.downcast::<List>() } {
-			unsafe {
-				list.deallocate();
-			}
-		} else {
-			if {
-				cfg_select! {
-					feature = "custom-types" => {
-						if let Some(custom) = unsafe { self.downcast::<Custom>() } {
-							unsafe {
-								custom.deallocate();
-							}
-							true
-						} else {
-							false
-						}
-					},
-					_ => false
-				}
-			} {
-				// do nothing
-			} else {
-				unreachable!("non-list non-string encountered todo: custom?")
-			}
-		}
+		// if let Some(string) = unsafe { self.downcast::<KnString>() } {
+		// 	unsafe {
+		// 		string.deallocate();
+		// 	}
+		// } else if let Some(list) = unsafe { self.downcast::<List>() } {
+		// 	unsafe {
+		// 		list.deallocate();
+		// 	}
+		// } else {
+		// 	if {
+		// 		cfg_select! {
+		// 			feature = "custom-types" => {
+		// 				if let Some(custom) = unsafe { self.downcast::<Custom>() } {
+		// 					unsafe {
+		// 						custom.deallocate();
+		// 					}
+		// 					true
+		// 				} else {
+		// 					false
+		// 				}
+		// 			},
+		// 			_ => false
+		// 		}
+		// 	} {
+		// 		// do nothing
+		// 	} else {
+		// 		unreachable!("non-list non-string encountered todo: custom?")
+		// 	}
+		// }
 
-		self.flags.store(Self::UNUSED_FLAGS, Ordering::SeqCst)
+		self.flags.store(Self::UNUSED_FLAGS, Ordering::SeqCst);
+
+		todo!()
 	}
 }

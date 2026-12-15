@@ -6,7 +6,13 @@ use std::fmt::{self, Debug, Formatter};
 use std::mem::MaybeUninit;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
+mod flags;
+pub(crate) use flags::{AtomicFlags, Flags};
+
+#[allow(unused)]
 pub(crate) mod slot;
+#[allow(unused)]
+pub(crate) use slot::GcSlot;
 
 /// Gc is the garbage collector for Knight [`Value`]s.
 ///
@@ -48,43 +54,15 @@ pub struct ValueInner {
 	_align: ValueAlign,
 	// Note if `flags` is zero that means the field is unused. This won't happen when it's used
 	// because the `IS_XXX` bits will be set, at a minimum.
-	flags: AtomicU8,
+	flags: AtomicFlags,
 	// TODO: make this data maybeuninit
 	data: [MaybeUninit<u8>; ALLOC_VALUE_SIZE - std::mem::size_of::<AtomicU8>()],
 }
 
-/// Indicates a value has been marked active during a mark-and-sweep.
-const FLAG_GC_MARKED: u8 = 1 << 0;
-
-/// Indicates a value is static, and shouldn't be a part of the GC cycle.
-pub const FLAG_GC_STATIC: u8 = 1 << 1;
-
-/// Indicates the [`ValueInner`] contains a [`KnString`].
-pub const FLAG_IS_STRING: u8 = 1 << 2;
-
-/// Indicates the [`ValueInner`] contains a [`List`].
-pub const FLAG_IS_LIST: u8 = 1 << 3;
-
-/// Indicates the [`ValueInner`] contains a custom type.
-/// (Note: must check if [`FLAG_IS_STRING`] isn't set, as it uses `FLAG_CUSTOM_0_DONTUSE`)
-pub const FLAG_IS_CUSTOM: u8 = 1 << 4;
-
-/// An unused flag that types can use for their own purposes.
-pub const FLAG_CUSTOM_0: u8 = 1 << 4;
-
-/// An unused flag that types can use for their own purposes.
-pub const FLAG_CUSTOM_1: u8 = 1 << 5;
-
-/// An unused flag that types can use for their own purposes.
-pub const FLAG_CUSTOM_2: u8 = 1 << 6;
-
-/// An unused flag that types can use for their own purposes.
-pub const FLAG_CUSTOM_3: u8 = 1 << 7;
-
 #[allow(clippy::declare_interior_mutable_const)] // It's meant to be copied as needed
 const EMPTY_INNER: ValueInner = ValueInner {
 	_align: ValueAlign,
-	flags: AtomicU8::new(0),
+	flags: AtomicFlags::new(Flags::EMPTY),
 	data: [MaybeUninit::uninit(); ALLOC_VALUE_SIZE - std::mem::size_of::<AtomicU8>()],
 };
 
@@ -199,7 +177,7 @@ impl Gc {
 		while inner.current_slot_index < inner.slots.len() {
 			let value_inner = inner.slots[inner.current_slot_index];
 			inner.current_slot_index += 1;
-			if unsafe { &*ValueInner::flags(value_inner) }.load(Ordering::SeqCst) == 0 {
+			if unsafe { &*ValueInner::flags(value_inner) }.load(Ordering::SeqCst) == Flags::EMPTY {
 				return Some(value_inner);
 			}
 		}
@@ -231,6 +209,23 @@ impl Gc {
 		self.scan_for_open_inner().expect("we just extended")
 	}
 
+	/// Allocate another [`GcSlot`], possibly triggering a GC cycle if needed.
+	///
+	/// `custom_flags` must contain a union of any number (or zero) of the "custom" flags on
+	/// the [`Flags`] type: [`Flags::CUSTOM_0`], [`Flags::CUSTOM_1`] , [`Flags::CUSTOM_2`],
+	/// and [`Flags::CUSTOM_3`].
+	///
+	/// # Safety
+	/// Callers must ensure that `custom_flags` is either zero, or only contains "custom flags"---
+	/// it may not include any other [`Flags`] entries.
+	#[allow(unused)]
+	pub(crate) unsafe fn allocate<'gc, T: slot::GcSlotable<'gc>>(
+		&'gc self,
+		custom_flags: Flags,
+	) -> slot::SlotBuilder<'gc, T> {
+		unsafe { slot::SlotBuilder::new(self.next_open_inner().cast(), custom_flags) }
+	}
+
 	/// Allocate another [`ValueInner`], possibly triggering a GC cycle if needed.
 	///
 	/// `flags` should contain the flags for the [`ValueInner`], and must:
@@ -239,22 +234,22 @@ impl Gc {
 	///
 	/// # Safety
 	/// Callers must ensure the above conditions are satisfied.
-	pub unsafe fn alloc_value_inner(&self, flags: u8) -> *mut ValueInner {
-		debug_assert_eq!(flags & FLAG_GC_MARKED, 0, "cannot already be marked");
+	pub unsafe fn alloc_value_inner(&self, flags: Flags) -> *mut ValueInner {
+		debug_assert!(!flags.contains(Flags::GC_MARKED), "cannot already be marked");
 
 		#[cfg(debug_assertions)]
 		{
-			let ty = flags & (FLAG_IS_STRING | FLAG_IS_LIST | FLAG_IS_CUSTOM);
-			// If we have all of them set, or
-			if ty == FLAG_IS_STRING || ty == (FLAG_IS_STRING | FLAG_IS_CUSTOM) {
-				// that works
-			} else if ty == FLAG_IS_LIST || ty == (FLAG_IS_LIST | FLAG_IS_CUSTOM) {
-				// also that works
-			} else if ty == FLAG_IS_CUSTOM {
-				// that also works
-			} else {
-				unreachable!("type passed in wasn't correct: {flags:08b}");
-			}
+			// let ty = flags.contains(Flags::IS_STRING | Flags::IS_LIST | Flags::IS_CUSTOM);
+			// // If we have all of them set, or
+			// if ty == Flags::IS_STRING || ty == (Flags::IS_STRING | Flags::IS_CUSTOM) {
+			// 	// that works
+			// } else if ty == Flags::IS_LIST || ty == (Flags::IS_LIST | Flags::IS_CUSTOM) {
+			// 	// also that works
+			// } else if ty == Flags::IS_CUSTOM {
+			// 	// that also works
+			// } else {
+			// 	unreachable!("type passed in wasn't correct: {flags:08b}");
+			// }
 		}
 
 		// #[cfg(debug_assertions)]
@@ -267,7 +262,7 @@ impl Gc {
 		let inner = self.next_open_inner();
 
 		unsafe {
-			(&raw mut (*inner).flags).write(AtomicU8::new(flags));
+			(&raw mut (*inner).flags).write(AtomicFlags::new(flags));
 		}
 
 		inner
@@ -304,12 +299,12 @@ impl Gc {
 		// Sweep everything that's not needed
 		for &inner in &self.inner.borrow().slots {
 			let old =
-				unsafe { &*ValueInner::flags(inner) }.fetch_and(!FLAG_GC_MARKED, Ordering::SeqCst);
+				unsafe { &*ValueInner::flags(inner) }.fetch_remove(Flags::GC_MARKED, Ordering::SeqCst);
 
-			debug_assert_eq!(old & FLAG_GC_STATIC, 0, "attempted to sweep a static flag?");
+			debug_assert!(!old.contains(Flags::GC_STATIC), "attempted to sweep a static flag?");
 
 			// If it wasn't previously marked, then free it.
-			if old & FLAG_GC_MARKED == 0 {
+			if old.contains(Flags::GC_MARKED) {
 				unsafe {
 					ValueInner::deallocate(inner, false);
 				}
@@ -383,12 +378,12 @@ pub unsafe trait GarbageCollected {
 
 impl ValueInner {
 	/// Gets the flags
-	fn flags(this: *const Self) -> *const AtomicU8 {
+	fn flags(this: *const Self) -> *const AtomicFlags {
 		unsafe { &raw const (*this).flags }
 	}
 
 	pub(crate) unsafe fn as_knstring<'gc>(this: *const Self) -> Option<crate::value::KnString<'gc>> {
-		if unsafe { &*Self::flags(this) }.load(Ordering::SeqCst) & FLAG_IS_STRING != 0 {
+		if unsafe { &*Self::flags(this) }.load(Ordering::SeqCst).contains(Flags::IS_STRING) {
 			Some(unsafe { crate::value::KnString::from_raw(this) })
 		} else {
 			None
@@ -396,7 +391,7 @@ impl ValueInner {
 	}
 
 	pub(crate) unsafe fn as_list<'gc>(this: *const Self) -> Option<crate::value::List<'gc>> {
-		if unsafe { &*Self::flags(this) }.load(Ordering::SeqCst) & FLAG_IS_LIST != 0 {
+		if unsafe { &*Self::flags(this) }.load(Ordering::SeqCst).contains(Flags::IS_LIST) {
 			Some(unsafe { crate::value::List::from_raw(this) })
 		} else {
 			None
@@ -404,15 +399,15 @@ impl ValueInner {
 	}
 
 	pub(crate) unsafe fn mark(this: *const Self) {
-		let flags = unsafe { &*Self::flags(this) }.fetch_or(FLAG_GC_MARKED, Ordering::SeqCst);
+		let flags = unsafe { &*Self::flags(this) }.fetch_insert(Flags::GC_MARKED, Ordering::SeqCst);
 
 		// Don't mark static things
-		if flags & FLAG_GC_STATIC != 0 {
+		if flags.contains(Flags::GC_STATIC) {
 			return;
 		}
 
 		// If it was already marked, it's a loop, don't go again
-		if flags & FLAG_GC_MARKED != 0 {
+		if flags.contains(Flags::GC_MARKED) {
 			dbg!("can we even loop?");
 			return;
 		}
@@ -425,7 +420,9 @@ impl ValueInner {
 	}
 
 	pub(crate) unsafe fn deallocate(this: *const Self, check: bool) {
-		debug_assert_eq!(unsafe { &*Self::flags(this) }.load(Ordering::SeqCst) & FLAG_GC_STATIC, 0);
+		debug_assert!(!unsafe { &*Self::flags(this) }
+			.load(Ordering::SeqCst)
+			.contains(Flags::GC_STATIC));
 
 		if let Some(string) = unsafe { Self::as_knstring(this) } {
 			unsafe {
@@ -440,7 +437,7 @@ impl ValueInner {
 		}
 
 		// Mark it as `0` to indicate it's unused.
-		unsafe { &*Self::flags(this) }.store(0, Ordering::SeqCst);
+		unsafe { &*Self::flags(this) }.store(Flags::EMPTY, Ordering::SeqCst);
 	}
 }
 

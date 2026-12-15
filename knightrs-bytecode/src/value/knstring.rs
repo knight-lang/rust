@@ -1,4 +1,4 @@
-use crate::gc::{self, AsValueInner, GarbageCollected, Gc, GcRoot, ValueInner};
+use crate::gc::{AsValueInner, AtomicFlags, Flags, GarbageCollected, Gc, GcRoot, ValueInner};
 use crate::parser::{ParseError, ParseErrorKind, Parseable, Parser};
 use crate::value::{Boolean, Integer, List, NamedType, ToBoolean, ToInteger, ToList};
 use crate::{Environment, Options};
@@ -6,7 +6,7 @@ use std::fmt::{self, Debug, Display, Formatter};
 use std::marker::PhantomData;
 use std::mem::{align_of, size_of, ManuallyDrop, MaybeUninit};
 use std::slice::SliceIndex;
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::Ordering;
 
 use super::{ValueAlign, ALLOC_VALUE_SIZE_IN_BYTES};
 use crate::strings::{KnStr, StringError};
@@ -24,6 +24,7 @@ pub trait ToKnString<'gc> {
 }
 
 pub(crate) mod consts {
+
 	#[allow(clippy::wildcard_imports)]
 	use super::*;
 
@@ -38,7 +39,7 @@ pub(crate) mod consts {
 		Inner {
 			_alignment: ValueAlign,
 			// TODO: make the `FLAG_CUSTOM_2` use a function.
-			flags: AtomicU8::new(gc::FLAG_GC_STATIC | gc::FLAG_IS_LIST | ALLOCATED_FLAG),
+			flags: AtomicFlags::new(Flags::GC_STATIC.union(Flags::IS_LIST).union(ALLOCATED_FLAG)),
 			kind: Kind {
 				alloc: Alloc {
 					_padding: MaybeUninit::uninit(),
@@ -102,7 +103,7 @@ pub(crate) mod consts {
 #[repr(C)]
 struct Inner {
 	_alignment: ValueAlign,
-	flags: AtomicU8,
+	flags: AtomicFlags,
 	kind: Kind,
 }
 
@@ -117,10 +118,10 @@ unsafe impl Send for Inner {}
 unsafe impl Sync for KnString<'_> {}
 unsafe impl Sync for Inner {}
 
-const ALLOCATED_FLAG: u8 = gc::FLAG_CUSTOM_0;
-const SIZE_MASK_FLAG: u8 = gc::FLAG_CUSTOM_1 | gc::FLAG_CUSTOM_2 | gc::FLAG_CUSTOM_3;
+const ALLOCATED_FLAG: Flags = Flags::CUSTOM_0;
+const SIZE_MASK_FLAG: Flags = Flags::CUSTOM_1.union(Flags::CUSTOM_2).union(Flags::CUSTOM_3);
 const SIZE_MASK_SHIFT: u8 = 5;
-const MAX_EMBEDDED_LENGTH: usize = (SIZE_MASK_FLAG >> SIZE_MASK_SHIFT) as usize;
+const MAX_EMBEDDED_LENGTH: usize = (SIZE_MASK_FLAG.bits() >> SIZE_MASK_SHIFT) as usize;
 
 #[repr(C)]
 union Kind {
@@ -152,7 +153,7 @@ impl Default for KnString<'_> {
 	fn default() -> Self {
 		static EMPTY_INNER: Inner = Inner {
 			_alignment: ValueAlign,
-			flags: AtomicU8::new(gc::FLAG_IS_STRING | gc::FLAG_GC_STATIC),
+			flags: AtomicFlags::new(Flags::IS_STRING.union(Flags::GC_STATIC)),
 			kind: Kind { embedded: [0; MAX_EMBEDDED_LENGTH] },
 		};
 
@@ -217,8 +218,8 @@ impl<'gc> KnString<'gc> {
 	}
 
 	// Allocate the underlying `ValueInner`.
-	fn allocate(flags: u8, gc: &'gc Gc) -> *mut Inner {
-		unsafe { gc.alloc_value_inner(gc::FLAG_IS_STRING | flags).cast::<Inner>() }
+	fn allocate(flags: Flags, gc: &'gc Gc) -> *mut Inner {
+		unsafe { gc.alloc_value_inner(Flags::IS_STRING | flags).cast::<Inner>() }
 	}
 
 	// SAFETY: `source.len()` needs to be `<= MAX_EMBEDDED_LENGTH`, otherwise we copy off the end.
@@ -227,7 +228,7 @@ impl<'gc> KnString<'gc> {
 		debug_assert!(len <= MAX_EMBEDDED_LENGTH);
 
 		// Allocate the `Inner`.
-		let inner = Self::allocate((len as u8) << SIZE_MASK_SHIFT, gc);
+		let inner = Self::allocate(Flags::new((len as u8) << SIZE_MASK_SHIFT), gc);
 
 		// SAFETY:
 		// - `Self::allocate` guarantees `(*inner).kind.embedded` is non-null and properly aligned
@@ -267,7 +268,7 @@ impl<'gc> KnString<'gc> {
 		GcRoot::new(&Self(inner, PhantomData), gc)
 	}
 
-	fn flags_and_inner(&self) -> (u8, *mut Inner) {
+	fn flags_and_inner(&self) -> (Flags, *mut Inner) {
 		unsafe {
 			// TODO: orderings
 			((*self.0).flags.load(Ordering::SeqCst), self.0 as _)
@@ -280,7 +281,7 @@ impl<'gc> KnString<'gc> {
 		let (flags, inner) = self.flags_and_inner();
 
 		unsafe {
-			let slice_ptr = if flags & ALLOCATED_FLAG != 0 {
+			let slice_ptr = if flags.contains(ALLOCATED_FLAG) {
 				(&raw const (*inner).kind.alloc.ptr).read()
 			} else {
 				(*inner).kind.embedded.as_ptr()
@@ -295,10 +296,10 @@ impl<'gc> KnString<'gc> {
 	pub fn len(&self) -> usize {
 		let (flags, inner) = self.flags_and_inner();
 
-		if flags & ALLOCATED_FLAG != 0 {
+		if flags.contains(ALLOCATED_FLAG) {
 			unsafe { (&raw const (*inner).kind.alloc.len).read() }
 		} else {
-			(flags as usize) >> SIZE_MASK_SHIFT
+			(flags.bits() as usize) >> SIZE_MASK_SHIFT
 		}
 	}
 
@@ -348,7 +349,7 @@ impl<'gc> KnString<'gc> {
 			return self.to_list(env);
 		}
 
-		env.gc().pause(); // TODO: is this required?
+		env.gc()._pause(); // TODO: is this required?
 
 		let chars = self
 			.as_str()
@@ -366,7 +367,7 @@ impl<'gc> KnString<'gc> {
 		// `i32::MAX+1`, which can overflow. so we can't use `new_unvalidated`.
 		let result = List::new(chars, env.opts(), env.gc())?;
 
-		env.gc().unpause();
+		env.gc()._unpause();
 
 		Ok(result)
 	}
@@ -461,10 +462,10 @@ unsafe impl GarbageCollected for KnString<'_> {
 
 	unsafe fn deallocate(self) {
 		let (flags, inner) = self.flags_and_inner();
-		debug_assert_eq!(flags & gc::FLAG_GC_STATIC, 0, "<called deallocate on a static?>");
+		debug_assert!(!flags.contains(Flags::GC_STATIC), "<called deallocate on a static?>");
 
 		// If the string isn't allocated, then just return early.
-		if flags & ALLOCATED_FLAG == 0 {
+		if !flags.contains(ALLOCATED_FLAG) {
 			return;
 		}
 

@@ -1,4 +1,4 @@
-use crate::gc::{self, AsValueInner, GarbageCollected, Gc, GcRoot, ValueInner};
+use crate::gc::{AsValueInner, AtomicFlags, Flags, GarbageCollected, Gc, GcRoot, ValueInner};
 use crate::parser::{ParseError, Parseable, Parser};
 use crate::strings::KnStr;
 use crate::value::{Boolean, Integer, KnString, NamedType, ToBoolean, ToInteger, ToKnString};
@@ -7,7 +7,6 @@ use std::cmp::Ordering;
 use std::fmt::{self, Debug, Formatter};
 use std::mem::{size_of, ManuallyDrop, MaybeUninit};
 use std::slice::SliceIndex;
-use std::sync::atomic::AtomicU8;
 
 use super::{Value, ValueAlign, ALLOC_VALUE_SIZE_IN_BYTES};
 
@@ -23,8 +22,8 @@ pub(crate) mod consts {
 	static JUST_TRUE_INNER: Inner = Inner {
 		_alignment: ValueAlign,
 		// TODO: make the `FLAG_CUSTOM_2` use a function.
-		flags: AtomicU8::new(
-			gc::FLAG_GC_STATIC | ALLOCATED_FLAG | gc::FLAG_IS_LIST | gc::FLAG_CUSTOM_2,
+		flags: AtomicFlags::new(
+			Flags::GC_STATIC.union(ALLOCATED_FLAG).union(Flags::IS_LIST).union(Flags::CUSTOM_2),
 		),
 		_align: MaybeUninit::uninit(),
 		kind: Kind { embedded: [Value::TRUE; MAX_EMBEDDED_LENGTH] },
@@ -46,11 +45,11 @@ unsafe impl Send for Inner<'_> {}
 // SAFETY: We never deallocate it without flags, and flags are atomicu8. TODO: actual gc
 unsafe impl Sync for Inner<'_> {}
 
-const ALLOCATED_FLAG: u8 = gc::FLAG_CUSTOM_0;
-// const IS_CONCAT_FLAG: u8 = gc::FLAG_CUSTOM_1;
-const SIZE_MASK_FLAG: u8 = gc::FLAG_CUSTOM_2 | gc::FLAG_CUSTOM_3;
+const ALLOCATED_FLAG: Flags = Flags::CUSTOM_0;
+// const IS_CONCAT_FLAG: Flags = Flags::CUSTOM_1;
+const SIZE_MASK_FLAG: Flags = Flags::CUSTOM_2.union(Flags::CUSTOM_3);
 const SIZE_MASK_SHIFT: u8 = 6;
-const MAX_EMBEDDED_LENGTH: usize = (SIZE_MASK_FLAG >> SIZE_MASK_SHIFT) as usize;
+const MAX_EMBEDDED_LENGTH: usize = (SIZE_MASK_FLAG.bits() >> SIZE_MASK_SHIFT) as usize;
 
 // TODO: If this isn't true, we're wasting space!
 sa::const_assert_eq!(
@@ -61,7 +60,7 @@ sa::const_assert_eq!(
 #[repr(C)]
 struct Inner<'gc> {
 	_alignment: ValueAlign,
-	flags: AtomicU8,
+	flags: AtomicFlags,
 	_align: MaybeUninit<[u8; 7]>, // TODO: don't use a constant
 	kind: Kind<'gc>,
 }
@@ -87,7 +86,7 @@ impl Default for List<'_> {
 	fn default() -> Self {
 		static EMPTY_INNER: Inner<'_> = Inner {
 			_alignment: ValueAlign,
-			flags: AtomicU8::new(gc::FLAG_GC_STATIC | gc::FLAG_IS_LIST),
+			flags: AtomicFlags::new(Flags::GC_STATIC.union(Flags::IS_LIST)),
 			_align: MaybeUninit::uninit(),
 			kind: Kind { embedded: [Value::NULL; MAX_EMBEDDED_LENGTH] },
 		};
@@ -229,14 +228,14 @@ impl<'gc> List<'gc> {
 		}
 	}
 
-	fn allocate(flags: u8, gc: &'gc Gc) -> *mut Inner<'gc> {
-		unsafe { gc.alloc_value_inner(flags | gc::FLAG_IS_LIST) }.cast::<Inner>()
+	fn allocate(flags: Flags, gc: &'gc Gc) -> *mut Inner<'gc> {
+		unsafe { gc.alloc_value_inner(flags | Flags::IS_LIST) }.cast::<Inner>()
 	}
 
 	// SAFETY: caller has to ensure source is exactly the right length
 	unsafe fn new_embedded(source: &[Value<'gc>], gc: &'gc Gc) -> GcRoot<'gc, Self> {
 		debug_assert!(source.len() <= MAX_EMBEDDED_LENGTH);
-		let inner = Self::allocate((source.len() as u8) << SIZE_MASK_SHIFT, gc);
+		let inner = Self::allocate(Flags::new((source.len() as u8) << SIZE_MASK_SHIFT), gc);
 
 		unsafe {
 			(&raw mut (*inner).kind.embedded)
@@ -262,7 +261,7 @@ impl<'gc> List<'gc> {
 		GcRoot::new(&Self(inner), gc)
 	}
 
-	fn flags_and_inner(&self) -> (u8, *mut Inner<'gc>) {
+	fn flags_and_inner(&self) -> (Flags, *mut Inner<'gc>) {
 		unsafe {
 			// TODO: orderings
 			((*self.0).flags.load(std::sync::atomic::Ordering::Relaxed), self.0 as _)
@@ -279,7 +278,7 @@ impl<'gc> List<'gc> {
 		let (flags, inner) = self.flags_and_inner();
 
 		unsafe {
-			let slice_ptr = if flags & ALLOCATED_FLAG != 0 {
+			let slice_ptr = if flags.contains(ALLOCATED_FLAG) {
 				(&raw const (*inner).kind.alloc.ptr).read()
 			} else {
 				(*inner).kind.embedded.as_ptr()
@@ -293,10 +292,10 @@ impl<'gc> List<'gc> {
 	pub fn len(&self) -> usize {
 		let (flags, inner) = self.flags_and_inner();
 
-		if flags & ALLOCATED_FLAG != 0 {
+		if flags.contains(ALLOCATED_FLAG) {
 			unsafe { (&raw const (*inner).kind.alloc.len).read() }
 		} else {
-			(flags as usize) >> SIZE_MASK_SHIFT
+			(flags.bits() as usize) >> SIZE_MASK_SHIFT
 		}
 	}
 
@@ -509,10 +508,10 @@ unsafe impl GarbageCollected for List<'_> {
 
 	unsafe fn deallocate(self) {
 		let (flags, inner) = self.flags_and_inner();
-		debug_assert_eq!(flags & gc::FLAG_GC_STATIC, 0, "<called deallocate on a static?>");
+		debug_assert!(!flags.contains(Flags::GC_STATIC), "<called deallocate on a static?>");
 
 		// If the string isn't allocated, then just return early.
-		if flags & ALLOCATED_FLAG == 0 {
+		if !flags.contains(ALLOCATED_FLAG) {
 			return;
 		}
 
