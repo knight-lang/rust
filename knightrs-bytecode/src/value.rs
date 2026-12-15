@@ -741,7 +741,7 @@ impl<'gc> Value<'gc> {
 			let chr = integer.chr(env.opts())?;
 			let mut buf = [0; 4];
 			let gcstring = KnString::from_knstr(
-				KnStr::new(chr.inner().encode_utf8(&mut buf), env.opts())?,
+				KnStr::new(chr.encode_utf8(&mut buf), env.opts())?,
 				env.gc(),
 			);
 

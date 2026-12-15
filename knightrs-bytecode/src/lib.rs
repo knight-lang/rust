@@ -2,6 +2,20 @@
 #![allow(clippy::missing_safety_doc)] // I need to add them in...
 #![cfg_attr(debug_assertions, allow(deprecated))] // allow our own deprecated stuff while debugging
 #![warn(unsafe_op_in_unsafe_fn)]
+//! The Knight Programming language in Rust
+//!
+//! # Compliance
+//! This implementation of Knight strives to catch *all* forms of undefined behaviour according to
+//! the Knight spec. There are many `*_unvalidated` functions (particularly `new_unvalidated`) on
+//! types throughout this crate that do not validate their arguments for compliance to the Knight
+//! specs. While calling these with arguments that aren't compliant is not undefined behaviour in
+//! rust, it can cause forms of Knight undefined behaviour to go uncaught (and potentially panic
+//! the program).
+//!
+//! As such, callers to these functions should ensure that either their arguments are compliant
+//! under even the strictest of Knight specs, or that the [`Options`] that are enabled allow for
+//! the constructed type. Each `*_unvalidated` function will have a `# Compliance` section with
+//! details.
 
 #[macro_use]
 extern crate thiserror;
@@ -31,6 +45,7 @@ pub mod gc;
 pub mod iseq;
 pub mod options;
 pub mod parser;
+pub mod parser2;
 pub mod program;
 pub mod span;
 pub mod strings;

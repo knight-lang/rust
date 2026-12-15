@@ -1,5 +1,5 @@
 use crate::options::Options;
-use crate::strings::Character;
+use crate::strings::Chars;
 use std::fmt::{self, Debug, Display, Formatter};
 
 /// [`KnStr`] represents a slice of a Knight string, akin to rust's [`str`].
@@ -126,30 +126,7 @@ impl KnStr {
 	}
 
 	/// Gets an iterate over [`chars`]s.
-	#[must_use]
 	pub fn chars(&self) -> Chars<'_> {
-		Chars(self.0.chars())
-	}
-}
-
-/// An iterator over [`Character`]s from a [`KnStr`].
-#[derive(Debug, Clone)]
-pub struct Chars<'a>(std::str::Chars<'a>);
-
-impl Iterator for Chars<'_> {
-	type Item = Character;
-
-	fn next(&mut self) -> Option<Self::Item> {
-		// COMPLIANCE: Only comes from a compliant `KnStr`
-		self.0.next().map(Character::new_unvalidated)
-	}
-}
-
-impl<'a> Chars<'a> {
-	/// Returns the remainder of the [`KnStr`].
-	pub fn as_knstr(&self) -> &'a KnStr {
-		// COMPLIANCE: Only comes from a complaint `KnStr`, and is a substring
-		// of it, so it's still compliant.
-		KnStr::new_unvalidated(self.0.as_str())
+		Chars::new(self)
 	}
 }

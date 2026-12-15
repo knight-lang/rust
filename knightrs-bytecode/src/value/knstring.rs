@@ -377,7 +377,6 @@ impl<'gc> KnString<'gc> {
 			.chars()
 			.next()
 			.ok_or(crate::Error::DomainError("empty string for head"))?
-			.inner()
 			.encode_utf8(&mut buf);
 
 		// COMPLIANCE: Came from a valid encoding, and length is only 4 max.

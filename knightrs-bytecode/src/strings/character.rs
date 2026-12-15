@@ -1,5 +1,6 @@
 use crate::strings::Encoding;
 use std::fmt::{self, Display, Formatter};
+use std::ops::Deref;
 
 /// Represents a single charcater in a [`KnStr`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -33,6 +34,9 @@ impl Character {
 	///
 	/// Thus, callers should take great care to ensure that the `chr` that's passed in is valid
 	/// for whatever [`Encoding`] is being used by the program.
+	///
+	/// Note that if `chr` is valid in the [`Encoding::Knight`] knight encoding, it's always
+	/// permissible to use this function.
 	#[must_use]
 	pub const fn new_unvalidated(chr: char) -> Self {
 		Self(chr)
@@ -40,7 +44,21 @@ impl Character {
 
 	/// Returns the underlying `char`
 	#[must_use]
-	pub fn inner(self) -> char {
+	pub const fn inner(self) -> char {
 		self.0
+	}
+}
+
+impl PartialEq<char> for Character {
+	fn eq(&self, rhs: &char) -> bool {
+		self.0 == *rhs
+	}
+}
+
+impl Deref for Character {
+	type Target = char;
+
+	fn deref(&self) -> &Self::Target {
+		&self.0
 	}
 }

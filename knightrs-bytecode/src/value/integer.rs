@@ -493,6 +493,6 @@ impl<'gc> ToList<'gc> for Integer {
 impl From<Character> for Integer {
 	fn from(character: Character) -> Self {
 		// COMPLIANCE: maximum `char` is far smaller than int max
-		Self::new_unvalidated(character.inner() as _)
+		Self::new_unvalidated(*character as _)
 	}
 }
