@@ -1,7 +1,8 @@
 use std::mem::{align_of, size_of, MaybeUninit};
 use std::sync::atomic::{AtomicU8, Ordering};
 
-use crate::gc::Markable;
+use crate::gc::{Allocated, Markable};
+use crate::value::{KnString, List};
 
 /// An intentionally-empty type used to force alignments of enclosing structs to be
 /// equivalent to [`GcSlot`].
@@ -10,9 +11,6 @@ pub struct Alignment;
 
 sa::const_assert_eq!(size_of::<Alignment>(), 0); // Alignment must be a ZST.
 sa::const_assert!(align_of::<Alignment>() <= size_of::<GcSlot>()); // If it's larger, then we're wasting space
-
-/// The total size of a [`GcSlot`].
-pub(crate) const SLOT_SIZE: usize = 32;
 
 /// A `GcSlot` represents a single slot within a [`GC`](super::GC).
 ///
@@ -35,11 +33,11 @@ pub(crate) struct GcSlot {
 	flags: AtomicU8,
 
 	/// All the remaining data associated with the slot
-	data: [MaybeUninit<u8>; SLOT_SIZE - size_of::<AtomicU8>()],
+	data: [MaybeUninit<u8>; Self::SLOT_SIZE - size_of::<AtomicU8>()],
 }
 
 // Ensure size and alignment for `GcSlot` are valid
-sa::const_assert_eq!(size_of::<GcSlot>(), SLOT_SIZE);
+sa::const_assert_eq!(size_of::<GcSlot>(), GcSlot::SLOT_SIZE);
 sa::assert_eq_align!(GcSlot, Alignment);
 
 bitflags::bitflags! {
@@ -50,18 +48,17 @@ bitflags::bitflags! {
 		/// Indicates a value is static, and shouldn't be a part of the GC cycle.
 		const GC_STATIC = 1 << 1;
 
-		/// The first flag that types can use in their [`GarbageCollected::TYPE_REPR`].
+		/// The first flag that types can use in their [`GcSlotable::TYPE_REPR`].
 		const TYPE_0 = 1 << 2;
 
-		/// The second flag that types can use in their [`GarbageCollected::TYPE_REPR`].
-		const TYPE_1 = 1 << 2;
+		/// The second flag that types can use in their [`GcSlotable::TYPE_REPR`].
+		const TYPE_1 = 1 << 3;
 
 		/// The mask that's used to find the type flags.
 		const TYPE_MASK = Self::TYPE_0.union(Self::TYPE_1).bits();
 
-		/// Indicates the [`ValueInner`] contains a custom type.
-		/// (Note: must check if [`IS_STRING`] isn't set, as it uses `CUSTOM_0_DONTUSE`)
-		const IS_CUSTOM = 1 << 4;
+		/// A mask for every type that's not custom
+		const NON_CUSTOM_MASK = Self::GC_MARKED.union(Self::GC_STATIC).union(Self::TYPE_MASK).bits();
 
 		/// An unused flag that types can use for their own purposes.
 		const CUSTOM_0 = 1 << 4;
@@ -88,8 +85,8 @@ bitflags::bitflags! {
 /// flag representation.
 ///
 /// Additionally, implementations MUST ensure that `deallocate` does not call `deallocate` or
-/// `mark` on any other [`GarbageCollected`] values---they can only deallocate their own memory.
-pub(crate) unsafe trait GarbageCollected: Markable {
+/// `mark` on any other [`GcSlotable`] values---they can only deallocate their own memory.
+pub(crate) unsafe trait GcSlotable<'gc>: Markable {
 	/// A non-zero union of either [`Flags::TYPE_0`] and [`Flags::TYPE_1`] which uniquely identifies
 	/// this type.
 	const TYPE_REPR: Flags;
@@ -99,29 +96,47 @@ pub(crate) unsafe trait GarbageCollected: Markable {
 	/// # Safety
 	/// Callers must ensure that the `slot` both (a) actually contains a `Self`, and (b) has all
 	/// of the `data` in it actually initialized.
-	unsafe fn from_raw<'gc>(slot: *const GcSlot) -> Self;
+	unsafe fn from_raw(slot: *const GcSlot) -> Self;
 
-	/// Frees all the memory relating to `self`, **but not** memory relating to other
-	/// [`GarbageCollected`] types, as those types will have their own `deallocate` called as needed.
-	///
-	/// # Safety
-	/// It's fundamentally unsafe to call this function from anywhere other than within the [`GC`],
-	/// as the GC is in charge of dictating which types need to be allocated.
-	unsafe fn deallocate(self);
+	/// Converts `self` to its underlying raw [`GcSlot`].
+	fn into_raw(self) -> *const GcSlot;
 }
 
 impl GcSlot {
+	/// The total size of a [`GcSlot`].
+	pub(crate) const SLOT_SIZE: usize = 32;
+
+	const UNUSED_FLAGS: u8 = 0;
+
 	/// An unallocated [`GcSlot`].
 	#[allow(clippy::declare_interior_mutable_const)] // It's meant to be copied as needed
 	pub const EMPTY: GcSlot = GcSlot {
 		_align: Alignment,
 		flags: AtomicU8::new(0),
-		data: [MaybeUninit::uninit(); SLOT_SIZE - size_of::<AtomicU8>()],
+		data: [MaybeUninit::uninit(); Self::SLOT_SIZE - size_of::<AtomicU8>()],
 	};
+
+	/// Sets the flags to `flags`.
+	///
+	/// # Safety
+	/// flags needs to be valid. or something? i need to figure out how safety with slots works.
+	pub(super) unsafe fn set_flags(&self, flags: Flags) {
+		self.flags.store(flags.bits(), Ordering::SeqCst);
+	}
 
 	/// Fetches the flags for the `GcSlot`.
 	fn flags(&self) -> Flags {
 		Flags::from_bits(self.flags.load(Ordering::SeqCst)).unwrap()
+	}
+
+	/// Returns whether this slot is currently being occupied or not.
+	pub fn is_unoccupied(&self) -> bool {
+		self.flags.load(Ordering::SeqCst) == Self::UNUSED_FLAGS
+	}
+
+	/// Returns whether this slot has been marked
+	pub fn is_marked(&self) -> bool {
+		self.flags().contains(Flags::GC_MARKED)
 	}
 
 	/// Attempts to convert `self` to a `T`, returning `None` if the `self` doesn't contain a `T`.
@@ -129,9 +144,9 @@ impl GcSlot {
 	/// # Safety
 	/// The caller must ensure that the `data` of `self` is suitably initialized for a value of
 	/// type `T`, if `self` indeed is a `T`.
-	pub unsafe fn downcast<T: GarbageCollected>(&self) -> Option<T> {
+	pub unsafe fn downcast<T: GcSlotable>(&self) -> Option<T> {
 		if (self.flags() & Flags::TYPE_MASK).contains(T::TYPE_REPR) {
-			// SAFETY: `GarbageCollected` implementations ensure that `T::TYPE_REPR` uniquely picks out
+			// SAFETY: `GcSlotable` implementations ensure that `T::TYPE_REPR` uniquely picks out
 			// `T`, and the caller guarantees that data has all been initialized.
 			Some(unsafe { T::from_raw(self) })
 		} else {
@@ -151,32 +166,61 @@ impl GcSlot {
 			return;
 		}
 
-		// if let
+		if let Some(list) = unsafe { self.downcast::<List>() } {
+			unsafe {
+				list.mark();
+			}
+			return;
+		}
 
-		todo!()
-		// 	if let Some(list) = unsafe { Self::as_list(this) } {
-		// 		unsafe {
-		// 			list.mark();
-		// 		}
-		// 	}
+		#[cfg(feature = "custom-types")]
+		if let Some(custom) = unsafe { self.downcast::<Custom>() } {
+			unsafe {
+				custom.mark();
+			}
+			return;
+		}
+
+		// no marking for strings
+		debug_assert!(unsafe { self.downcast::<KnString>() }.is_some(), "what other type is there?");
 	}
 
-	// pub(crate) unsafe fn deallocate(this: *const Self, check: bool) {
-	// 	debug_assert_eq!(unsafe { &*Self::flags(this) }.load(Ordering::SeqCst) & FLAG_GC_STATIC, 0);
+	pub(super) unsafe fn deallocate(&self) {
+		// If it's static, then don't deallocat eit.
+		if self.flags().contains(Flags::GC_STATIC) {
+			return;
+		}
 
-	// 	if let Some(string) = unsafe { Self::as_knstring(this) } {
-	// 		unsafe {
-	// 			string.deallocate();
-	// 		}
-	// 	} else if let Some(list) = unsafe { Self::as_list(this) } {
-	// 		unsafe {
-	// 			list.deallocate();
-	// 		}
-	// 	} else if check {
-	// 		unreachable!("non-list non-string encountered?");
-	// 	}
+		if let Some(string) = unsafe { self.downcast::<KnString>() } {
+			unsafe {
+				string.deallocate();
+			}
+		} else if let Some(list) = unsafe { self.downcast::<List>() } {
+			unsafe {
+				list.deallocate();
+			}
+		} else {
+			if {
+				cfg_select! {
+					feature = "custom-types" => {
+						if let Some(custom) = unsafe { self.downcast::<Custom>() } {
+							unsafe {
+								custom.deallocate();
+							}
+							true
+						} else {
+							false
+						}
+					},
+					_ => false
+				}
+			} {
+				// do nothing
+			} else {
+				unreachable!("non-list non-string encountered todo: custom?")
+			}
+		}
 
-	// 	// Mark it as `0` to indicate it's unused.
-	// 	unsafe { &*Self::flags(this) }.store(0, Ordering::SeqCst);
-	// }
+		self.flags.store(Self::UNUSED_FLAGS, Ordering::SeqCst)
+	}
 }

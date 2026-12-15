@@ -340,6 +340,20 @@ pub unsafe trait Markable {
 /// A Trait implemented by types that are able to be garbage collected.
 ///
 /// # Safety
+/// ...
+pub unsafe trait Allocated: Markable {
+	/// Frees all the memory relating to `self`, **but not** memory relating to other
+	/// [`GcSlotable`] types, as those types will have their own `deallocate` called as needed.
+	///
+	/// # Safety
+	/// It's fundamentally unsafe to call this function from anywhere other than within the [`GC`],
+	/// as the GC is in charge of dictating which types need to be allocated.
+	unsafe fn deallocate(self);
+}
+
+/// A Trait implemented by types that are able to be garbage collected.
+///
+/// # Safety
 /// Implementors must ensure that all of the methods are implemented correctly. More specifically,
 /// they must ensure that:
 ///
