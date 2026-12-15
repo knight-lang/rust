@@ -3,12 +3,15 @@
 pub mod ast;
 pub mod stream;
 mod varname;
+use crate::gc::{AsValueInner, GcRoot};
+use crate::iseq::context::Context;
 pub use crate::parser::{ParseError, ParseErrorKind};
 pub use ast::Ast;
 pub use stream::Stream;
 pub use varname::VarName;
 
 use crate::strings::KnStr;
+use crate::Value;
 use crate::{Environment, Gc, Options};
 use std::cell::RefCell;
 
@@ -34,7 +37,7 @@ type ParseFn<'src, 'path, 'gc, 'opts> =
 pub struct Parser<'src, 'path, 'gc, 'opts> {
 	stream: Stream<'src, 'path>,
 	gc: &'gc Gc,
-	opts: &'opts Options,
+	context: Context<'src, 'gc, 'opts>,
 
 	#[cfg(feature = "custom-types")]
 	custom_parsers: RefCell<Vec<Box<ParseFn<'src, 'path, 'gc, 'opts>>>>,
@@ -43,11 +46,15 @@ pub struct Parser<'src, 'path, 'gc, 'opts> {
 impl<'src, 'path, 'gc, 'opts> Parser<'src, 'path, 'gc, 'opts> {
 	/// Creates a new [`Parser`].
 	#[must_use]
-	pub fn new(stream: Stream<'src, 'path>, gc: &'gc Gc, opts: &'opts Options) -> Self {
+	pub fn new(
+		stream: Stream<'src, 'path>,
+		gc: &'gc Gc,
+		context: &Context<'src, 'gc, 'opts>,
+	) -> Self {
 		Self {
 			stream,
 			gc,
-			opts,
+			context,
 
 			#[cfg(feature = "custom-types")]
 			custom_parsers: Vec::new().into(),
@@ -150,11 +157,40 @@ impl<'src, 'path, 'gc, 'opts> Parser<'src, 'path, 'gc, 'opts> {
 			// }
 		}
 
-		let span = self.stream.span();
+		if let Some(ast) = VarName::parse(self)? {
+			return Ok(ast);
+		}
 		// if let Some(int) = crate::value::Integer::parse(self)? {
 		// 	return Ok(Ast { span, kind: ast::AstKind::Literal(int.into()) });
 		// }
 
 		todo!()
 	}
+
+	// pub fn parse_string(&mut self) -> Result<'path, Option<Ast<'src, 'path, 'gc>>> {
+	// 	#[cfg(feature = "extensions")]
+	// 	if self.opts.extensions.syntax.string_interpolation && self.stream.starts_with("X\"")
+	// 		|| self.stream.starts_with("X\'")
+	// 	{
+	// 		todo!("string string_interpolation");
+	// 	}
+
+	// 	let Some(quote) = self.stream.advance_if(|c| c == '\'' || c == '\"') else {
+	// 		return Ok(None);
+	// 	};
+
+	// 	let span = self.stream.span();
+
+	// 	// empty stings are allowed to exist
+	// 	let contents = self.stream.take_while(|c| c != quote).unwrap_or_default();
+
+	// 	if self.stream.advance_if(quote).is_none() {
+	// 		return Err(ParseErrorKind::MissingEndingQuote(*quote).error(span));
+	// 	}
+
+	// 	let string = crate::value::KnString::new(contents.to_string(), self.opts(), self.gc())
+	// 		.map_err(|err| ParseErrorKind::from(err).error(span))?;
+
+	// 	self.Ok(Some(string))
+	// }
 }

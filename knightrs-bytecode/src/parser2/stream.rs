@@ -86,6 +86,11 @@ impl<'src, 'path> Stream<'src, 'path> {
 
 		Some(start.get(..start.len() - end_len).unwrap())
 	}
+
+	/// Checks to see if the stream starts with the given string
+	pub fn starts_with(&self, src: impl AsRef<str>) -> bool {
+		self.remainder().as_str().starts_with(src.as_ref())
+	}
 }
 
 /// Helper trait for [`Stream::advance_if`].

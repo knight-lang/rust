@@ -130,3 +130,9 @@ impl KnStr {
 		Chars::new(self)
 	}
 }
+
+impl AsRef<str> for KnStr {
+	fn as_ref(&self) -> &str {
+		self.as_str()
+	}
+}

@@ -419,6 +419,11 @@ impl<'gc, T: AsValueInner> GcRoot<'gc, T> {
 		Self(t, None)
 	}
 
+	/// Gets the internal value
+	pub fn as_ref(&self) -> &T {
+		&self.0
+	}
+
 	// SAFETY: caller must ensure that it wno't be GC'd until it's a part of the root node list
 	pub unsafe fn assume_used(&self) -> T {
 		unsafe { T::from_value_inner(self.0.as_value_inner()) }

@@ -1,6 +1,6 @@
+use crate::iseq::context::{Constant, Context, Variable};
 use crate::iseq::instruction::Offset;
-use crate::iseq::{Context, ISeq, Instruction, Opcode};
-use crate::Value;
+use crate::iseq::{ISeq, Instruction, Opcode};
 
 #[cfg(feature = "stacktrace")]
 use crate::parser::VariableName;
@@ -188,16 +188,33 @@ impl<'src, 'ctx, 'path, 'gc, 'opts> Compiler<'src, 'ctx, 'gc, 'path, 'opts> {
 	}
 
 	/// Pushes the `value` onto the stack
-	pub fn push_constant(&mut self, value: Value<'gc>) {
-		let index = self.context.constant_index(value);
-
+	pub fn push_constant(&mut self, constant: Constant) {
 		// SAFETY: `PushConstant` takes an offset, the index to a constant is its value, and
 		// nothing previously needed to be on the stack.
 		unsafe {
-			self.opcode_with_offset(
-				Opcode::PushConstant,
-				Offset::new(index.try_into().unwrap()).expect("index too large?"),
-			);
+			self.opcode_with_offset(Opcode::PushConstant, constant.into());
+		}
+	}
+
+	/// Pushes the value of `variable` onto the stack.
+	pub fn get_variable(&mut self, variable: Variable) {
+		// SAFETY: `GetVar` takes an offset, the index to a variable is its value, and nothing
+		// preivously needed to be on the stack.
+		unsafe {
+			self.opcode_with_offset(Opcode::GetVar, variable.into());
+		}
+	}
+
+	/// Assigns `variable` the top value on the stack.
+	///
+	/// # Safety
+	/// Callers must ensure that when this is encountered during the execution of a program,
+	/// there is a variable already on the stack.
+	pub unsafe fn set_variable(&mut self, variable: Variable) {
+		// SAFETY: `SetVar` takes an offset, the index to a variable is its value, and nothing
+		// preivously needed to be on the stack.
+		unsafe {
+			self.opcode_with_offset(Opcode::SetVar, variable.into());
 		}
 	}
 

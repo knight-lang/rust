@@ -1,5 +1,5 @@
 mod compiler;
-mod context;
+pub mod context;
 mod instruction;
 mod opcode;
 
