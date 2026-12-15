@@ -16,6 +16,12 @@ use crate::value::ValueAlign;
 #[must_use = "dropping `Gc` will leak all its memory"]
 pub struct Gc(RefCell<Inner>);
 
+impl Debug for Gc {
+	fn fmt(&self, f: &mut Formatter) -> fmt::Result {
+		f.debug_struct("Gc").finish()
+	}
+}
+
 struct Inner {
 	value_inners: Vec<*mut ValueInner>,
 	idx: usize,

@@ -2,7 +2,7 @@ use crate::iseq::context::{Constant, Context, Variable};
 use crate::parser::ParseErrorKind;
 use crate::parser2::{Parser, Result};
 use crate::span::Span;
-use crate::value::Integer;
+use crate::value::{Integer, KnString};
 use crate::Value;
 
 #[derive(Debug)]
@@ -20,11 +20,11 @@ pub enum AstKind<'path> {
 }
 
 impl<'path> Ast<'path> {
-	/// Parses a number out from `parser`, or returns `None` if there is no leading number.
+	/// Parses a number out from `parser`, or returns `None` if there is no number at the start.
 	///
 	/// This normally just parses Integers, but can also parse floats if the extension is enabled.
 	pub fn parse_number(
-		parser: &mut Parser<'_, 'path, '_, '_>,
+		parser: &mut Parser<'_, 'path, '_>,
 		ctx: &mut Context<'_, '_, '_>,
 	) -> Result<'path, Option<Self>> {
 		let span = parser.stream().span();
@@ -44,7 +44,43 @@ impl<'path> Ast<'path> {
 		Ok(Some(Self { span, kind: AstKind::Literal(ctx.get_constant(int.into())) }))
 	}
 
-	pub fn parse_constant()
+	/// Parses a string out from `parser`, or returns `None` if there's no string at the start.
+	///
+	/// This normally just parses `'...'` and `"..."` literals, but will also parse out
+	/// the extensions `X"..."` and `X'...'` if enabled.
+	pub fn parse_string(
+		parser: &mut Parser<'_, 'path, '_>,
+		ctx: &mut Context<'_, '_, '_>,
+	) -> Result<'path, Option<Self>> {
+		#[cfg(feature = "extensions")]
+		if parser.opts().extensions.syntax.string_interpolation && parser.stream().starts_with("X\"")
+			|| parser.stream().starts_with("X\'")
+		{
+			todo!("string string interpolation");
+		}
+
+		let Some(quote) = parser.stream_mut().advance_if(|c| c == '\'' || c == '\"') else {
+			return Ok(None);
+		};
+
+		let span = parser.stream().span();
+
+		// empty stings are allowed to exist
+		let contents = parser.stream_mut().take_while(|c| c != quote).unwrap_or_default();
+
+		if parser.stream_mut().advance_if(quote).is_none() {
+			return Err(ParseErrorKind::MissingEndingQuote(*quote).error(span));
+		}
+
+		let string = KnString::from_knstr(contents, ctx.gc());
+
+		ctx.get_constant2(string);
+		// let string = crate::value::KnString::new(contents.to_string(), parser.opts(), parser.gc())
+		// 	.map_err(|err| ParseErrorKind::from(err).error(span))?;
+
+		// parser.Ok(Some(string))
+		todo!()
+	}
 }
 
 // impl Ast<'src, 'path, 'gc>

@@ -22,34 +22,30 @@ pub type Result<'path, T> = std::result::Result<T, ParseError<'path>>;
 ///
 /// Note that the `parse` function does not have to return something strictly related to the
 /// implementing type
-pub trait Parseable<'src, 'path, 'gc> {
+pub trait Parseable<'src, 'path> {
 	/// Attempt to parse a new [`Ast`] from the `parser`. Returns `None` if there was nothing to parse.
-	fn parse<'opts>(
-		parser: &mut Parser<'src, 'path, 'gc, 'opts>,
-	) -> Result<'path, Option<Ast<'path>>>;
+	fn parse<'opts>(parser: &mut Parser<'src, 'path, 'opts>) -> Result<'path, Option<Ast<'path>>>;
 }
 
 #[cfg(feature = "custom-types")]
-type ParseFn<'src, 'path, 'gc, 'opts> =
-	dyn Fn(&mut Parser<'src, 'path, 'gc, 'opts>) -> Result<'path, Option<Ast<'path>>>;
+type ParseFn<'src, 'path, 'opts> =
+	dyn Fn(&mut Parser<'src, 'path, 'opts>) -> Result<'path, Option<Ast<'path>>>;
 
 /// Type responsible for parsing the source code and creating [`Ast`]s, which can be compiled.
-pub struct Parser<'src, 'path, 'gc, 'opts> {
+pub struct Parser<'src, 'path, 'opts> {
 	stream: Stream<'src, 'path>,
-	gc: &'gc Gc,
 	opts: &'opts Options,
 
 	#[cfg(feature = "custom-types")]
-	custom_parsers: RefCell<Vec<Box<ParseFn<'src, 'path, 'gc, 'opts>>>>,
+	custom_parsers: RefCell<Vec<Box<ParseFn<'src, 'path, 'opts>>>>,
 }
 
-impl<'src, 'path, 'gc, 'opts> Parser<'src, 'path, 'gc, 'opts> {
+impl<'src, 'path, 'opts> Parser<'src, 'path, 'opts> {
 	/// Creates a new [`Parser`].
 	#[must_use]
-	pub fn new(stream: Stream<'src, 'path>, gc: &'gc Gc, opts: &'opts Options) -> Self {
+	pub fn new(stream: Stream<'src, 'path>, opts: &'opts Options) -> Self {
 		Self {
 			stream,
-			gc,
 			opts,
 
 			#[cfg(feature = "custom-types")]
@@ -61,7 +57,7 @@ impl<'src, 'path, 'gc, 'opts> Parser<'src, 'path, 'gc, 'opts> {
 	///
 	/// This must be called before any parsing is initiated, otherwise it'll panic.
 	#[cfg(feature = "custom-types")]
-	pub fn add_custom_parserfn<T: Parseable<'src, 'path, 'gc> + 'static>(&mut self) {
+	pub fn add_custom_parserfn<T: Parseable<'src, 'path> + 'static>(&mut self) {
 		self.custom_parsers.borrow_mut().push(Box::new(T::parse))
 	}
 
@@ -82,16 +78,10 @@ impl<'src, 'path, 'gc, 'opts> Parser<'src, 'path, 'gc, 'opts> {
 	pub fn opts(&self) -> &'opts Options {
 		&self.opts
 	}
-
-	/// Gets the garbage collector for the program.
-	#[must_use]
-	pub fn gc(&self) -> &'gc Gc {
-		&self.gc
-	}
 }
 
 /// Parsing functions
-impl<'src, 'path, 'gc, 'opts> Parser<'src, 'path, 'gc, 'opts> {
+impl<'src, 'path, 'opts> Parser<'src, 'path, 'opts> {
 	/// Removes leading whitespace and comments, returning whatever was stripped.
 	pub fn strip_whitespace_and_comments(&mut self) -> Option<&'src KnStr> {
 		let start = self.stream.remainder();
@@ -137,7 +127,7 @@ impl<'src, 'path, 'gc, 'opts> Parser<'src, 'path, 'gc, 'opts> {
 		Some(start.get(..start.len() - remainder_len).unwrap())
 	}
 
-	pub fn parse(&mut self, ctx: &mut Context<'src, 'gc, 'opts>) -> Result<'path, Ast<'path>> {
+	pub fn parse(&mut self, ctx: &mut Context<'src, '_, 'opts>) -> Result<'path, Ast<'path>> {
 		self.strip_whitespace_and_comments();
 
 		#[cfg(feature = "custom-types")]
@@ -162,31 +152,4 @@ impl<'src, 'path, 'gc, 'opts> Parser<'src, 'path, 'gc, 'opts> {
 
 		todo!()
 	}
-
-	// pub fn parse_string(&mut self) -> Result<'path, Option<Ast<'path>>> {
-	// 	#[cfg(feature = "extensions")]
-	// 	if self.opts.extensions.syntax.string_interpolation && self.stream.starts_with("X\"")
-	// 		|| self.stream.starts_with("X\'")
-	// 	{
-	// 		todo!("string string_interpolation");
-	// 	}
-
-	// 	let Some(quote) = self.stream.advance_if(|c| c == '\'' || c == '\"') else {
-	// 		return Ok(None);
-	// 	};
-
-	// 	let span = self.stream.span();
-
-	// 	// empty stings are allowed to exist
-	// 	let contents = self.stream.take_while(|c| c != quote).unwrap_or_default();
-
-	// 	if self.stream.advance_if(quote).is_none() {
-	// 		return Err(ParseErrorKind::MissingEndingQuote(*quote).error(span));
-	// 	}
-
-	// 	let string = crate::value::KnString::new(contents.to_string(), self.opts(), self.gc())
-	// 		.map_err(|err| ParseErrorKind::from(err).error(span))?;
-
-	// 	self.Ok(Some(string))
-	// }
 }

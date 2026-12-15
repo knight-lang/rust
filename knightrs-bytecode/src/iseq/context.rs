@@ -1,6 +1,9 @@
+use crate::gc::AsValueInner;
+use crate::gc::GcRoot;
 use crate::iseq::instruction::Offset;
 use crate::parser::ParseErrorKind;
 use crate::parser::VariableName;
+use crate::Gc;
 use crate::Options;
 use crate::Value;
 use indexmap::IndexSet;
@@ -11,6 +14,7 @@ pub struct Context<'src, 'gc, 'opts> {
 	variables: IndexSet<VariableName<'src>>,
 	constants: Vec<Value<'gc>>,
 	opts: &'opts Options,
+	gc: &'gc Gc,
 }
 
 /// A type representing a constant in a program.
@@ -34,8 +38,14 @@ pub struct Variable(u32);
 impl<'src, 'gc, 'opts> Context<'src, 'gc, 'opts> {
 	/// Creates a new empty [`Context`]. This should only be done once per program, as each program
 	/// relies on it to be stable
-	pub fn new(opts: &'opts Options) -> Self {
-		Self { variables: IndexSet::new(), constants: Vec::new(), opts }
+	pub fn new(opts: &'opts Options, gc: &'gc Gc) -> Self {
+		Self { variables: IndexSet::new(), constants: Vec::new(), opts, gc }
+	}
+
+	/// Gets the garbage collecto associated withthis context
+	#[must_use]
+	pub fn gc(&self) -> &'gc Gc {
+		&self.gc
 	}
 
 	/// Returns the unique index correlating to the constant `value`
@@ -47,6 +57,17 @@ impl<'src, 'gc, 'opts> Context<'src, 'gc, 'opts> {
 		let i = Constant(self.constants.len().try_into().expect("too many constants encountered!"));
 		self.constants.push(value);
 		i
+	}
+
+	pub fn get_constant2<T: AsValueInner>(&mut self, value: GcRoot<'gc, T>) -> Constant {
+		todo!()
+		// if let Some((index, _)) = self.constants.iter().enumerate().find(|(_, v)| value == **v) {
+		// 	return Constant(index.try_into().unwrap());
+		// }
+
+		// let i = Constant(self.constants.len().try_into().expect("too many constants encountered!"));
+		// self.constants.push(value);
+		// i
 	}
 
 	/// Returns the unique index correlating to the variable `name`
