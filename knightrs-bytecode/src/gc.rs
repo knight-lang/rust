@@ -159,16 +159,16 @@ impl Gc {
 		self.paused.store(false, Ordering::SeqCst);
 	}
 
-	pub fn del_mark_fn(&self, index: usize) {
-		let _ = self.inner.borrow_mut().mark_fns.remove(&index).expect("mark fn already removed");
-	}
+	// pub fn del_mark_fn(&self, index: usize) {
+	// 	let _ = self.inner.borrow_mut().mark_fns.remove(&index).expect("mark fn already removed");
+	// }
 
-	pub fn add_mark_fn(&self, func: Box<dyn Fn()>) -> usize {
-		let mut inner = self.inner.borrow_mut();
-		let len = inner.mark_fns.len();
-		inner.mark_fns.insert(len, func);
-		len
-	}
+	// pub fn add_mark_fn(&self, func: Box<dyn Fn()>) -> usize {
+	// 	let mut inner = self.inner.borrow_mut();
+	// 	let len = inner.mark_fns.len();
+	// 	inner.mark_fns.insert(len, func);
+	// 	len
+	// }
 
 	/// Shuts down the [`Gc`] by cleaning up all memory associated with it.
 	///
@@ -187,7 +187,8 @@ impl Gc {
 		}
 	}
 
-	fn next_open_inner_(&self) -> Option<*mut ValueInner> {
+	// Scans through the current GC entries, finding the next unoccupied one, if one exists.
+	fn scan_for_open_inner(&self) -> Option<*mut ValueInner> {
 		let mut inner = self.inner.borrow_mut();
 		while inner.idx < inner.value_inners.len() {
 			let value_inner = inner.value_inners[inner.idx];
@@ -199,22 +200,25 @@ impl Gc {
 		None
 	}
 
+	// Gets an unoccupied `ValueInner`, if one exists.
 	fn next_open_inner(&self) -> *mut ValueInner {
-		if let Some(inner) = self.next_open_inner_() {
+		// If we can find one, then use that.
+		if let Some(inner) = self.scan_for_open_inner() {
 			return inner;
 		}
 
-		// TODO
-		/*
-		if !self.inner.borrow().paused && false {
+		// Let's try to do a GC if we can, and see if we find one now.
+		if !self.paused.load(Ordering::SeqCst) {
 			unsafe {
 				self.mark_and_sweep();
 			}
 			self.inner.borrow_mut().idx = 0;
+			if let Some(inner) = self.scan_for_open_inner() {
+				return inner;
+			}
 		}
-		*/
 
-		// extend the length
+		// nothing matched, even after doing a GC run. Let's increase the capacity, and try once again.
 		let len = self.inner.borrow().value_inners.len();
 		self
 			.inner
@@ -222,31 +226,8 @@ impl Gc {
 			.value_inners
 			.extend((0..=len).map(|_| Box::into_raw(Box::new(EMPTY_INNER))));
 
-		self.next_open_inner_().expect("we just extended")
+		self.scan_for_open_inner().expect("we just extended")
 	}
-
-	// pub unsafe fn alloc_value_inner3(&mut self, flags: u8) -> *mut ValueInner2<[u8; 10000]> {
-	// 	unsafe { self.alloc_value_inner2::<[u8; 10000]>(flags) }
-	// }
-
-	// pub unsafe fn alloc_value_inner2<T>(&mut self, flags: u8) -> *mut ValueInner2<T> {
-	// 	const {
-	// 		let size = std::mem::size_of::<ValueInner2<T>>();
-	// 		assert!(size <= ALLOC_VALUE_SIZE);
-	// 		assert!(size <= ALLOC_VALUE_SIZE);
-	// 	}
-	// 	// };
-
-	// 	// fn size<const N: usize>(_: [(); N]) {}
-	// 	// size([(); std::mem::size_of::<ValueInner2<T>>()]);
-	// 	// // const SIZE: usize = {
-	// 	// // 	let size = ;
-	// 	// // 	assert!(size <= ALLOC_VALUE_SIZE);
-	// 	// // };
-
-	// 	std::ptr::null_mut()
-	// 	// debug_assert_eq!(flags & FLAG_GC_MARKED, 0, "cannot already be marked");
-	// }
 
 	/// Allocate another [`ValueInner`], possibly triggering a GC cycle if needed.
 	///
