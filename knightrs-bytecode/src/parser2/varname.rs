@@ -74,23 +74,23 @@ impl<'src> VarName<'src> {
 	}
 }
 
-impl<'src, 'path, 'gc> Parseable<'src, 'path, 'gc> for VarName<'src> {
-	fn parse(
-		parser: &mut Parser<'src, 'path, 'gc, '_>,
-	) -> Result<Option<Ast<'src, 'path, 'gc>>, ParseError<'path>> {
-		if !parser.stream().peek().is_some_and(|c| c.is_lowercase() || c == '_') {
-			return Ok(None);
-		}
+// impl<'src, 'path, 'gc> Parseable<'src, 'path, 'gc> for VarName<'src> {
+// 	fn parse(
+// 		parser: &mut Parser<'src, 'path, 'gc, '_>,
+// 	) -> Result<Option<Ast<'src, 'path, 'gc>>, ParseError<'path>> {
+// 		if !parser.stream().peek().is_some_and(|c| c.is_lowercase() || c == '_') {
+// 			return Ok(None);
+// 		}
 
-		let start = parser.stream.span();
+// 		let start = parser.stream.span();
 
-		let name = parser
-			.stream_mut()
-			.take_while(|c| c.is_lowercase() || c.is_ascii_digit() || c == '_')
-			.expect("at least one element should exist, as we checked for lower || '_' earlier");
+// 		let name = parser
+// 			.stream_mut()
+// 			.take_while(|c| c.is_lowercase() || c.is_ascii_digit() || c == '_')
+// 			.expect("at least one element should exist, as we checked for lower || '_' earlier");
 
-		Self::new(name, parser.opts())
-			.map_err(|err| parser.stream.error(err))
-			.map(|x| Some(Ast { span: start, kind: super::ast::AstKind::Variable(x) }))
-	}
-}
+// 		Self::new(name, parser.opts())
+// 			.map_err(|err| parser.stream.error(err))
+// 			.map(|x| Some(Ast { span: start, kind: super::ast::AstKind::Variable(x) }))
+// 	}
+// }

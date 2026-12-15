@@ -26,18 +26,18 @@ pub trait Parseable<'src, 'path, 'gc> {
 	/// Attempt to parse a new [`Ast`] from the `parser`. Returns `None` if there was nothing to parse.
 	fn parse<'opts>(
 		parser: &mut Parser<'src, 'path, 'gc, 'opts>,
-	) -> Result<'path, Option<Ast<'src, 'path, 'gc>>>;
+	) -> Result<'path, Option<Ast<'path>>>;
 }
 
 #[cfg(feature = "custom-types")]
 type ParseFn<'src, 'path, 'gc, 'opts> =
-	dyn Fn(&mut Parser<'src, 'path, 'gc, 'opts>) -> Result<'path, Option<Ast<'src, 'path, 'gc>>>;
+	dyn Fn(&mut Parser<'src, 'path, 'gc, 'opts>) -> Result<'path, Option<Ast<'path>>>;
 
 /// Type responsible for parsing the source code and creating [`Ast`]s, which can be compiled.
 pub struct Parser<'src, 'path, 'gc, 'opts> {
 	stream: Stream<'src, 'path>,
 	gc: &'gc Gc,
-	context: Context<'src, 'gc, 'opts>,
+	opts: &'opts Options,
 
 	#[cfg(feature = "custom-types")]
 	custom_parsers: RefCell<Vec<Box<ParseFn<'src, 'path, 'gc, 'opts>>>>,
@@ -46,15 +46,11 @@ pub struct Parser<'src, 'path, 'gc, 'opts> {
 impl<'src, 'path, 'gc, 'opts> Parser<'src, 'path, 'gc, 'opts> {
 	/// Creates a new [`Parser`].
 	#[must_use]
-	pub fn new(
-		stream: Stream<'src, 'path>,
-		gc: &'gc Gc,
-		context: &Context<'src, 'gc, 'opts>,
-	) -> Self {
+	pub fn new(stream: Stream<'src, 'path>, gc: &'gc Gc, opts: &'opts Options) -> Self {
 		Self {
 			stream,
 			gc,
-			context,
+			opts,
 
 			#[cfg(feature = "custom-types")]
 			custom_parsers: Vec::new().into(),
@@ -141,7 +137,7 @@ impl<'src, 'path, 'gc, 'opts> Parser<'src, 'path, 'gc, 'opts> {
 		Some(start.get(..start.len() - remainder_len).unwrap())
 	}
 
-	pub fn parse(&mut self) -> Result<'path, Ast<'src, 'path, 'gc>> {
+	pub fn parse(&mut self, ctx: &mut Context<'src, 'gc, 'opts>) -> Result<'path, Ast<'path>> {
 		self.strip_whitespace_and_comments();
 
 		#[cfg(feature = "custom-types")]
@@ -157,9 +153,9 @@ impl<'src, 'path, 'gc, 'opts> Parser<'src, 'path, 'gc, 'opts> {
 			// }
 		}
 
-		if let Some(ast) = VarName::parse(self)? {
-			return Ok(ast);
-		}
+		// if let Some(ast) = VarName::parse(self)? {
+		// 	return Ok(ast);
+		// }
 		// if let Some(int) = crate::value::Integer::parse(self)? {
 		// 	return Ok(Ast { span, kind: ast::AstKind::Literal(int.into()) });
 		// }
@@ -167,7 +163,7 @@ impl<'src, 'path, 'gc, 'opts> Parser<'src, 'path, 'gc, 'opts> {
 		todo!()
 	}
 
-	// pub fn parse_string(&mut self) -> Result<'path, Option<Ast<'src, 'path, 'gc>>> {
+	// pub fn parse_string(&mut self) -> Result<'path, Option<Ast<'path>>> {
 	// 	#[cfg(feature = "extensions")]
 	// 	if self.opts.extensions.syntax.string_interpolation && self.stream.starts_with("X\"")
 	// 		|| self.stream.starts_with("X\'")

@@ -1,19 +1,50 @@
-use crate::parser2::VarName;
+use crate::iseq::context::{Constant, Context, Variable};
+use crate::parser::ParseErrorKind;
+use crate::parser2::{Parser, Result};
 use crate::span::Span;
+use crate::value::Integer;
 use crate::Value;
 
 #[derive(Debug)]
-pub struct Ast<'src, 'path, 'gc> {
-	pub kind: AstKind<'src, 'path, 'gc>,
+pub struct Ast<'path> {
+	pub kind: AstKind<'path>,
 	pub span: Span<'path>,
 }
 
 #[derive(Debug)]
-pub enum AstKind<'src, 'path, 'gc> {
-	Literal(Value<'gc>),
-	Variable(VarName<'src>),
+pub enum AstKind<'path> {
+	Literal(Constant),
+	Variable(Variable),
 
-	And(Box<Ast<'src, 'path, 'gc>>, Box<Ast<'src, 'path, 'gc>>),
+	And(Box<Ast<'path>>, Box<Ast<'path>>),
+}
+
+impl<'path> Ast<'path> {
+	/// Parses a number out from `parser`, or returns `None` if there is no leading number.
+	///
+	/// This normally just parses Integers, but can also parse floats if the extension is enabled.
+	pub fn parse_number(
+		parser: &mut Parser<'_, 'path, '_, '_>,
+		ctx: &mut Context<'_, '_, '_>,
+	) -> Result<'path, Option<Self>> {
+		let span = parser.stream().span();
+
+		let Some(digits) = parser.stream_mut().take_while(|c| c.is_ascii_digit()) else {
+			return Ok(None);
+		};
+
+		#[cfg(feature = "extensions")]
+		if parser.opts().extensions.types.floats && parser.stream.peek().is_some_and(|c| c == '.') {
+			todo!("float extensions");
+		}
+
+		let int = Integer::parse_from_str(digits.as_str(), parser.opts())
+			.map_err(|_| parser.stream.error(ParseErrorKind::IntegerLiteralOverflow))?;
+
+		Ok(Some(Self { span, kind: AstKind::Literal(ctx.get_constant(int.into())) }))
+	}
+
+	pub fn parse_constant()
 }
 
 // impl Ast<'src, 'path, 'gc>
