@@ -1,4 +1,7 @@
-use crate::gc::{AsValueInner, AtomicFlags, Flags, GarbageCollected, Gc, GcRoot, ValueInner};
+use crate::gc::slot::{GcSlot, GcSlotable};
+use crate::gc::{
+	Allocated, AsValueInner, AtomicFlags, Flags, GarbageCollected, Gc, GcRoot, Markable, ValueInner,
+};
 use crate::parser::{ParseError, ParseErrorKind, Parseable, Parser};
 use crate::value::{Boolean, Integer, List, NamedType, ToBoolean, ToInteger, ToList};
 use crate::{Environment, Options};
@@ -451,6 +454,44 @@ impl Debug for KnString<'_> {
 impl Display for KnString<'_> {
 	fn fmt(&self, f: &mut Formatter) -> fmt::Result {
 		Display::fmt(&self.as_knstr(), f)
+	}
+}
+
+unsafe impl<'gc> GcSlotable<'gc> for KnString<'gc> {
+	const TYPE_FLAGS: Flags = Flags::TYPE_0;
+
+	unsafe fn from_raw(slot: *const GcSlot) -> Self {
+		unsafe { Self::from_raw(slot.cast()) }
+	}
+
+	fn into_raw(self) -> *const GcSlot {
+		self.0.cast()
+	}
+}
+
+unsafe impl Markable for KnString<'_> {
+	unsafe fn mark(&self) {
+		// Do nothing, `self` doesn't reference other `GarbageCollected `types.
+		// TODO: If we add in "cons" variants and whatnot, then this should be modified
+	}
+}
+
+unsafe impl Allocated for KnString<'_> {
+	unsafe fn deallocate(self) {
+		let (flags, inner) = self.flags_and_inner();
+		debug_assert!(!flags.contains(Flags::GC_STATIC), "<called deallocate on a static?>");
+
+		// If the string isn't allocated, then just return early.
+		if !flags.contains(ALLOCATED_FLAG) {
+			return;
+		}
+
+		// Free the memory associated with the allocated pointer.
+		unsafe {
+			let ptr = (&raw mut (*inner).kind.alloc.ptr).read() as *mut u8;
+			let len = (&raw mut (*inner).kind.alloc.len).read();
+			drop(String::from_raw_parts(ptr, len, len));
+		}
 	}
 }
 

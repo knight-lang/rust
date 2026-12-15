@@ -336,7 +336,7 @@ pub unsafe trait Markable {
 ///
 /// # Safety
 /// ...
-pub unsafe trait Allocated: Markable {
+pub unsafe trait Allocated {
 	/// Frees all the memory relating to `self`, **but not** memory relating to other
 	/// [`GcSlotable`] types, as those types will have their own `deallocate` called as needed.
 	///
@@ -426,11 +426,11 @@ impl ValueInner {
 
 		if let Some(string) = unsafe { Self::as_knstring(this) } {
 			unsafe {
-				string.deallocate();
+				GarbageCollected::deallocate(string);
 			}
 		} else if let Some(list) = unsafe { Self::as_list(this) } {
 			unsafe {
-				list.deallocate();
+				GarbageCollected::deallocate(list);
 			}
 		} else if check {
 			unreachable!("non-list non-string encountered?");
