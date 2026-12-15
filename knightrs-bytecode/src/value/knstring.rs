@@ -523,23 +523,20 @@ impl<'gc> ToList<'gc> for KnString<'gc> {
 	/// Returns an empty list for `false`, and a list with just `self` if true.
 	#[inline]
 	fn to_list(&self, env: &mut Environment<'gc>) -> crate::Result<GcRoot<'gc, List<'gc>>> {
-		env.gc().pause();
+		env.gc().pause_for(|| {
+			let chars = self
+				.chars()
+				.map(|c| {
+					// Compliance: the char was already a valid encoding, and is only up
+					// to 4 bytes long.
+					let chr_string = Self::new_unvalidated(c.to_string(), env.gc());
+					unsafe { chr_string.assume_used() }.into()
+				})
+				.collect::<Vec<_>>();
 
-		let chars = self
-			.chars()
-			.map(|c| {
-				// Compliance: the char was already a valid encoding, and is only up
-				// to 4 bytes long.
-				let chr_string = Self::new_unvalidated(c.to_string(), env.gc());
-				unsafe { chr_string.assume_used() }.into()
-			})
-			.collect::<Vec<_>>();
-
-		// COMPLIANCE: If `self` is within the container bounds, so is the length of its chars.
-		let result = List::new_unvalidated(chars, env.gc());
-		env.gc().unpause();
-
-		Ok(result)
+			// COMPLIANCE: If `self` is within the container bounds, so is the length of its chars.
+			Ok(List::new_unvalidated(chars, env.gc()))
+		})
 	}
 }
 

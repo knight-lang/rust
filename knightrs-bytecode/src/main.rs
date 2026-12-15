@@ -16,14 +16,14 @@ fn run(
 	let gc = env.gc();
 	let parser = Parser::new(env, source, program).map_err(|s| s.to_string())?;
 
-	gc.pause();
+	gc._pause();
 	let program = parser.parse_program().map_err(|err| err.to_string())?;
 
 	// dbg!(&program);
 
 	let mut vm = Vm::new(&program, env);
 	// gc.add_mark_fn(|| vm.mark());
-	gc.unpause();
+	gc._unpause();
 
 	vm.run_entire_program(argv).map_err(|e| e.to_string()).and(Ok(()))
 }

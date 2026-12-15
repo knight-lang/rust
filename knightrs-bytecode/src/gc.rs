@@ -14,21 +14,23 @@ use crate::value::ValueAlign;
 ///
 /// All allocated values are allocated via [`Gc::alloc_value_inner`].
 #[must_use = "dropping `Gc` will leak all its memory"]
-pub struct Gc(RefCell<Inner>);
-
-impl Debug for Gc {
-	fn fmt(&self, f: &mut Formatter) -> fmt::Result {
-		f.debug_struct("Gc").finish()
-	}
+pub struct Gc {
+	paused: AtomicBool,
+	marking: AtomicBool,
+	inner: RefCell<Inner>,
 }
 
 struct Inner {
 	value_inners: Vec<*mut ValueInner>,
 	idx: usize,
 	roots: HashSet<*const ValueInner>,
-	paused: bool,
-	marking: AtomicBool,
 	mark_fns: HashMap<usize, Box<dyn Fn()>>,
+}
+
+impl Debug for Gc {
+	fn fmt(&self, f: &mut Formatter) -> fmt::Result {
+		f.debug_struct("Gc").finish()
+	}
 }
 
 pub const ALLOC_VALUE_SIZE: usize = 32;
@@ -100,19 +102,19 @@ impl Default for Gc {
 impl Gc {
 	/// Constructs a new [`Gc`] with the given `opts`, and returns it.
 	pub fn new(opts: &GcOptions) -> Self {
-		Self(
-			Inner {
+		Self {
+			paused: AtomicBool::new(false),
+			marking: AtomicBool::new(false),
+			inner: Inner {
 				value_inners: (0..opts.starting_cap)
 					.map(|_| Box::into_raw(Box::new(EMPTY_INNER)))
 					.collect(),
 				roots: HashSet::new(),
 				idx: 0,
-				paused: false,
-				marking: AtomicBool::new(false),
 				mark_fns: HashMap::new(),
 			}
 			.into(),
-		)
+		}
 	}
 
 	/// Executes a function, calling [`Gc::shutdown`] afterwards.
@@ -131,14 +133,40 @@ impl Gc {
 		result
 	}
 
-	pub fn del_mark_fn(&self, index: usize) {
-		let _ = self.0.borrow_mut().mark_fns.remove(&index).expect("mark fn already removed");
+	/// Pauses the GC, for the duration of the `func`, so it won't be run.
+	///
+	/// This is used to protect critical parts of code where new entries are being added to the GC,
+	/// to prevent it from running and clobbering them.
+	pub fn pause_for<T>(&self, func: impl FnOnce() -> T) -> T {
+		let old = self.paused.swap(true, Ordering::SeqCst);
+
+		let result = func();
+
+		let was_paused_during_func = self.paused.swap(old, Ordering::SeqCst);
+		debug_assert!(was_paused_during_func); // or something got screwed up.
+
+		result
 	}
 
-	pub fn add_mark_fn(&self, func: impl Fn() + 'static) -> usize {
-		let mut inner = self.0.borrow_mut();
+	// TODO: is there a way to not need this
+	#[doc(hidden)]
+	pub fn _pause(&self) {
+		self.paused.store(true, Ordering::SeqCst);
+	}
+
+	#[doc(hidden)]
+	pub fn _unpause(&self) {
+		self.paused.store(false, Ordering::SeqCst);
+	}
+
+	pub fn del_mark_fn(&self, index: usize) {
+		let _ = self.inner.borrow_mut().mark_fns.remove(&index).expect("mark fn already removed");
+	}
+
+	pub fn add_mark_fn(&self, func: Box<dyn Fn()>) -> usize {
+		let mut inner = self.inner.borrow_mut();
 		let len = inner.mark_fns.len();
-		inner.mark_fns.insert(len, Box::new(func));
+		inner.mark_fns.insert(len, func);
 		len
 	}
 
@@ -148,10 +176,10 @@ impl Gc {
 	/// Callers must ensure that no references to anything the [`Gc`] has created will be used after
 	/// calling this function.
 	unsafe fn shutdown(self) {
-		debug_assert!(!self.0.borrow().marking.load(Ordering::SeqCst)); // todo: which ordering?
+		debug_assert!(!self.marking.load(Ordering::SeqCst)); // todo: which ordering?
 
 		// TODO: this borrow isnt sound
-		for &inner in &self.0.borrow().value_inners {
+		for &inner in &self.inner.borrow().value_inners {
 			unsafe {
 				ValueInner::deallocate(inner, false);
 				drop(Box::from_raw(inner));
@@ -160,7 +188,7 @@ impl Gc {
 	}
 
 	fn next_open_inner_(&self) -> Option<*mut ValueInner> {
-		let mut inner = self.0.borrow_mut();
+		let mut inner = self.inner.borrow_mut();
 		while inner.idx < inner.value_inners.len() {
 			let value_inner = inner.value_inners[inner.idx];
 			inner.idx += 1;
@@ -178,35 +206,23 @@ impl Gc {
 
 		// TODO
 		/*
-		if !self.0.borrow().paused && false {
+		if !self.inner.borrow().paused && false {
 			unsafe {
 				self.mark_and_sweep();
 			}
-			self.0.borrow_mut().idx = 0;
+			self.inner.borrow_mut().idx = 0;
 		}
 		*/
 
 		// extend the length
-		let len = self.0.borrow().value_inners.len();
+		let len = self.inner.borrow().value_inners.len();
 		self
-			.0
+			.inner
 			.borrow_mut()
 			.value_inners
 			.extend((0..=len).map(|_| Box::into_raw(Box::new(EMPTY_INNER))));
 
 		self.next_open_inner_().expect("we just extended")
-	}
-
-	pub fn pause(&self) {
-		let mut inner = self.0.borrow_mut();
-		assert!(!inner.paused);
-		inner.paused = true;
-	}
-
-	pub fn unpause(&self) {
-		let mut inner = self.0.borrow_mut();
-		assert!(inner.paused);
-		inner.paused = false;
 	}
 
 	// pub unsafe fn alloc_value_inner3(&mut self, flags: u8) -> *mut ValueInner2<[u8; 10000]> {
@@ -259,7 +275,7 @@ impl Gc {
 		}
 
 		// #[cfg(debug_assertions)]
-		// if !self.0.borrow().paused {
+		// if !self.inner.borrow().paused {
 		// 	unsafe {
 		// 		self.mark_and_sweep();
 		// 	}
@@ -280,36 +296,30 @@ impl Gc {
 	// /// children will be checked when marking-and-sweeping.
 	// pub fn add_root(&self, root: Value) {
 	// 	if root.__is_alloc() {
-	// 		self.0.borrow_mut().roots.insert(unsafe { root.__as_alloc() });
+	// 		self.inner.borrow_mut().roots.insert(unsafe { root.__as_alloc() });
 	// 	}
 	// }
 
 	// pub only for testing
 	pub unsafe fn mark_and_sweep(&self) {
 		// if we're currently marking, do not mark.
-		if self
-			.0
-			.borrow()
-			.marking
-			.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
-			.is_err()
-		{
+		if self.marking.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).is_err() {
 			return;
 		}
 
-		for mark_fn in self.0.borrow().mark_fns.values() {
+		for mark_fn in self.inner.borrow().mark_fns.values() {
 			mark_fn();
 		}
 
 		// Mark all elements accessible from the root
-		for &root in &self.0.borrow().roots {
+		for &root in &self.inner.borrow().roots {
 			unsafe {
 				ValueInner::mark(root);
 			}
 		}
 
 		// Sweep everything that's not needed
-		for &inner in &self.0.borrow().value_inners {
+		for &inner in &self.inner.borrow().value_inners {
 			let old =
 				unsafe { &*ValueInner::flags(inner) }.fetch_and(!FLAG_GC_MARKED, Ordering::SeqCst);
 
@@ -323,7 +333,7 @@ impl Gc {
 			}
 		}
 
-		self.0.borrow().marking.store(false, Ordering::SeqCst);
+		self.marking.store(false, Ordering::SeqCst);
 	}
 }
 
@@ -437,7 +447,7 @@ impl<'gc, T: AsValueInner> GcRoot<'gc, T> {
 	// safety: that from_value_inner seems like it could be unsafe potentially lol
 	pub fn new(t: &T, gc: &'gc Gc) -> Self {
 		let inner = t.as_value_inner();
-		gc.0.borrow_mut().roots.insert(inner);
+		gc.inner.borrow_mut().roots.insert(inner);
 
 		Self(unsafe { T::from_value_inner(inner) }, Some(gc))
 	}
@@ -471,7 +481,7 @@ impl<'gc, T: AsValueInner> GcRoot<'gc, T> {
 
 	fn unroot_inner(&mut self) {
 		if let Some(gc) = self.1 {
-			let mut gc_inner = gc.0.borrow_mut();
+			let mut gc_inner = gc.inner.borrow_mut();
 			let inner = self.0.as_value_inner();
 
 			if !gc_inner.roots.remove(&inner) {
