@@ -1,3 +1,4 @@
+use crate::value::ValueAlign;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::collections::HashSet;
@@ -5,7 +6,7 @@ use std::fmt::{self, Debug, Formatter};
 use std::mem::MaybeUninit;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
-use crate::value::ValueAlign;
+pub(crate) mod slot;
 
 /// Gc is the garbage collector for Knight [`Value`]s.
 ///
@@ -21,9 +22,16 @@ pub struct Gc {
 }
 
 struct Inner {
-	value_inners: Vec<*mut ValueInner>,
-	idx: usize,
+	// All allocated entries
+	slots: Vec<*mut ValueInner>,
+
+	// The next entry to return
+	current_slot_index: usize,
+
+	// "Root" entries
 	roots: HashSet<*const ValueInner>,
+
+	// additional makr funcitons
 	mark_fns: HashMap<usize, Box<dyn Fn()>>,
 }
 
@@ -106,11 +114,9 @@ impl Gc {
 			paused: AtomicBool::new(false),
 			marking: AtomicBool::new(false),
 			inner: Inner {
-				value_inners: (0..opts.starting_cap)
-					.map(|_| Box::into_raw(Box::new(EMPTY_INNER)))
-					.collect(),
+				slots: (0..opts.starting_cap).map(|_| Box::into_raw(Box::new(EMPTY_INNER))).collect(),
 				roots: HashSet::new(),
-				idx: 0,
+				current_slot_index: 0,
 				mark_fns: HashMap::new(),
 			}
 			.into(),
@@ -179,7 +185,7 @@ impl Gc {
 		debug_assert!(!self.marking.load(Ordering::SeqCst)); // todo: which ordering?
 
 		// TODO: this borrow isnt sound
-		for &inner in &self.inner.borrow().value_inners {
+		for &inner in &self.inner.borrow().slots {
 			unsafe {
 				ValueInner::deallocate(inner, false);
 				drop(Box::from_raw(inner));
@@ -190,9 +196,9 @@ impl Gc {
 	// Scans through the current GC entries, finding the next unoccupied one, if one exists.
 	fn scan_for_open_inner(&self) -> Option<*mut ValueInner> {
 		let mut inner = self.inner.borrow_mut();
-		while inner.idx < inner.value_inners.len() {
-			let value_inner = inner.value_inners[inner.idx];
-			inner.idx += 1;
+		while inner.current_slot_index < inner.slots.len() {
+			let value_inner = inner.slots[inner.current_slot_index];
+			inner.current_slot_index += 1;
 			if unsafe { &*ValueInner::flags(value_inner) }.load(Ordering::SeqCst) == 0 {
 				return Some(value_inner);
 			}
@@ -212,19 +218,15 @@ impl Gc {
 			unsafe {
 				self.mark_and_sweep();
 			}
-			self.inner.borrow_mut().idx = 0;
+			self.inner.borrow_mut().current_slot_index = 0;
 			if let Some(inner) = self.scan_for_open_inner() {
 				return inner;
 			}
 		}
 
 		// nothing matched, even after doing a GC run. Let's increase the capacity, and try once again.
-		let len = self.inner.borrow().value_inners.len();
-		self
-			.inner
-			.borrow_mut()
-			.value_inners
-			.extend((0..=len).map(|_| Box::into_raw(Box::new(EMPTY_INNER))));
+		let len = self.inner.borrow().slots.len();
+		self.inner.borrow_mut().slots.extend((0..=len).map(|_| Box::into_raw(Box::new(EMPTY_INNER))));
 
 		self.scan_for_open_inner().expect("we just extended")
 	}
@@ -300,7 +302,7 @@ impl Gc {
 		}
 
 		// Sweep everything that's not needed
-		for &inner in &self.inner.borrow().value_inners {
+		for &inner in &self.inner.borrow().slots {
 			let old =
 				unsafe { &*ValueInner::flags(inner) }.fetch_and(!FLAG_GC_MARKED, Ordering::SeqCst);
 
@@ -316,6 +318,23 @@ impl Gc {
 
 		self.marking.store(false, Ordering::SeqCst);
 	}
+}
+
+/// A trait implemented by types that can be garbage collected.
+///
+/// # Safety
+/// Implementors must ensure that all [`Markable`] types reachable from `self` are `mark`ed
+/// themselves. If this is violated, double frees can occur.
+pub unsafe trait Markable {
+	/// Mark all the values reachable from `self` as "active".
+	///
+	/// Note that this will be called after `self` itself has been marked, so only children reachable
+	/// from `self` need to be marked.
+	///
+	/// # Safety
+	/// This may only be called during the `mark`ing of types themselves---calling this when the
+	/// [`GC`] is not actively marking things is undefined.
+	unsafe fn mark(&self);
 }
 
 /// A Trait implemented by types that are able to be garbage collected.

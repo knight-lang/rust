@@ -53,7 +53,7 @@ union Inner {
 }
 
 #[repr(align(16))]
-pub(crate) struct ValueAlign;
+pub struct ValueAlign;
 sa::assert_eq_size!(ValueAlign, ());
 
 // The amount of bytes expected in an allocated value
