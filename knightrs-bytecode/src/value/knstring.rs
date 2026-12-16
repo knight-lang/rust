@@ -1,4 +1,7 @@
-use crate::gc::{AsValueInner, AtomicFlags, Flags, GarbageCollected, Gc, GcRoot, ValueInner};
+use crate::gc::slot::{GcSlot, GcSlotable};
+use crate::gc::{
+	Allocated, AsValueInner, AtomicFlags, Flags, GarbageCollected, Gc, GcRoot, Markable, ValueInner,
+};
 use crate::parser::{ParseError, ParseErrorKind, Parseable, Parser};
 use crate::value::{Boolean, Integer, List, NamedType, ToBoolean, ToInteger, ToList};
 use crate::{Environment, Options};
@@ -217,22 +220,19 @@ impl<'gc> KnString<'gc> {
 		Self(raw.cast(), PhantomData)
 	}
 
-	// Allocate the underlying `ValueInner`.
-	fn allocate(flags: Flags, gc: &'gc Gc) -> *mut Inner {
-		unsafe { gc.alloc_value_inner(Flags::IS_STRING | flags).cast::<Inner>() }
-	}
-
 	// SAFETY: `source.len()` needs to be `<= MAX_EMBEDDED_LENGTH`, otherwise we copy off the end.
 	unsafe fn new_embedded(source: &str, gc: &'gc Gc) -> GcRoot<'gc, Self> {
 		let len = source.len();
 		debug_assert!(len <= MAX_EMBEDDED_LENGTH);
 
 		// Allocate the `Inner`.
-		let inner = Self::allocate(Flags::new((len as u8) << SIZE_MASK_SHIFT), gc);
+		let builder =
+			unsafe { gc.allocate::<Self>(Flags::new_custom((len as u8) << SIZE_MASK_SHIFT)) };
+		let slot = builder.slot().cast::<Inner>();
 
 		// SAFETY:
-		// - `Self::allocate` guarantees `(*inner).kind.embedded` is non-null and properly aligned
-		let embedded_ptr = unsafe { (&raw mut (*inner).kind.embedded) }.cast::<u8>();
+		// - `Self::allocate` guarantees `(*builder).kind.embedded` is non-null and properly aligned
+		let embedded_ptr = unsafe { (&raw mut (*slot).kind.embedded) }.cast::<u8>();
 
 		// SAFETY
 		// - caller guarantees that `source` has at least `len` bytes, so the `embedded_ptr` and
@@ -243,7 +243,7 @@ impl<'gc> KnString<'gc> {
 			embedded_ptr.copy_from_nonoverlapping(source.as_ptr(), len);
 		}
 
-		GcRoot::new(&Self(inner, PhantomData), gc)
+		unsafe { builder.finish() }
 	}
 
 	// SAFETY: source.len() cannot be zero
@@ -251,21 +251,22 @@ impl<'gc> KnString<'gc> {
 		let len = source.len();
 
 		// Allocate the `Inner`.
-		let inner = Self::allocate(ALLOCATED_FLAG, gc);
+		let builder = unsafe { gc.allocate::<Self>(ALLOCATED_FLAG) };
+		let slot = builder.slot().cast::<Inner>();
 
 		// SAFETY: `Self::allocate` guarantees it'll be aligned and non-null
 		unsafe {
-			(&raw mut (*inner).kind.alloc.len).write(len);
+			(&raw mut (*slot).kind.alloc.len).write(len);
 		}
 
 		source.shrink_to_fit();
 
 		// SAFETY: `Self::allocate` guarantees it'll be aligned and non-null
 		unsafe {
-			(&raw mut (*inner).kind.alloc.ptr).write(ManuallyDrop::new(source).as_mut_ptr());
+			(&raw mut (*slot).kind.alloc.ptr).write(ManuallyDrop::new(source).as_mut_ptr());
 		}
 
-		GcRoot::new(&Self(inner, PhantomData), gc)
+		unsafe { builder.finish() }
 	}
 
 	fn flags_and_inner(&self) -> (Flags, *mut Inner) {
@@ -451,6 +452,44 @@ impl Debug for KnString<'_> {
 impl Display for KnString<'_> {
 	fn fmt(&self, f: &mut Formatter) -> fmt::Result {
 		Display::fmt(&self.as_knstr(), f)
+	}
+}
+
+unsafe impl<'gc> GcSlotable<'gc> for KnString<'gc> {
+	const TYPE_FLAGS: Flags = Flags::TYPE_0;
+
+	unsafe fn from_raw(slot: *const GcSlot) -> Self {
+		unsafe { Self::from_raw(slot.cast()) }
+	}
+
+	fn into_raw(self) -> *const GcSlot {
+		self.0.cast()
+	}
+}
+
+unsafe impl Markable for KnString<'_> {
+	unsafe fn mark(&self) {
+		// Do nothing, `self` doesn't reference other `GarbageCollected `types.
+		// TODO: If we add in "cons" variants and whatnot, then this should be modified
+	}
+}
+
+unsafe impl Allocated for KnString<'_> {
+	unsafe fn deallocate(self) {
+		let (flags, inner) = self.flags_and_inner();
+		debug_assert!(!flags.contains(Flags::GC_STATIC), "<called deallocate on a static?>");
+
+		// If the string isn't allocated, then just return early.
+		if !flags.contains(ALLOCATED_FLAG) {
+			return;
+		}
+
+		// Free the memory associated with the allocated pointer.
+		unsafe {
+			let ptr = (&raw mut (*inner).kind.alloc.ptr).read() as *mut u8;
+			let len = (&raw mut (*inner).kind.alloc.len).read();
+			drop(String::from_raw_parts(ptr, len, len));
+		}
 	}
 }
 

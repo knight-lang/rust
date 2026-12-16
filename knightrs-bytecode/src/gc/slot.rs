@@ -4,7 +4,7 @@ use std::marker::PhantomData;
 use std::mem::{align_of, size_of, MaybeUninit};
 use std::sync::atomic::Ordering;
 
-use crate::gc::{Allocated, AtomicFlags, Flags, Markable};
+use crate::gc::{Allocated, AtomicFlags, Flags, Gc, Markable};
 use crate::value::{KnString, List};
 
 /// An intentionally-empty type used to force alignments of enclosing structs to be
@@ -45,33 +45,40 @@ sa::assert_eq_align!(GcSlot, Alignment);
 
 pub struct SlotBuilder<'gc, T> {
 	slot: *mut GcSlot,
+	gc: &'gc Gc,
 	_phantom: PhantomData<(&'gc (), T)>,
 }
 
-impl<'gc, T: GcSlotable<'gc>> SlotBuilder<'gc, T> {
-	pub(super) unsafe fn new(slot: *mut GcSlot, custom_flags: Flags) -> Self {
+impl<'gc, T: GcSlotable<'gc> + super::AsValueInner> SlotBuilder<'gc, T> {
+	pub(super) unsafe fn new(gc: &'gc Gc, slot: *mut GcSlot, custom_flags: Flags) -> Self {
 		debug_assert!(!custom_flags.contains(Flags::NON_CUSTOM_MASK));
 
 		unsafe {
-			GcSlot::set_flags(slot, T::TYPE_REPR | custom_flags | Flags::GC_INIT);
+			GcSlot::set_flags(slot, T::TYPE_FLAGS | custom_flags | Flags::GC_INIT);
 		}
 
-		Self { slot, _phantom: PhantomData }
+		Self { gc, slot, _phantom: PhantomData }
 	}
 
-	pub unsafe fn finish(self) -> T {
+	/// Fetches the slot.
+	pub fn slot(&self) -> *mut GcSlot {
+		self.slot
+	}
+
+	pub unsafe fn finish(self) -> super::GcRoot<'gc, T> {
+		// TODO: this fetch remove should be a part of GcRoot when its done
 		let _ = unsafe { &*GcSlot::flags(self.slot) }.fetch_remove(Flags::GC_INIT, Ordering::SeqCst);
-		todo!()
+		super::GcRoot(unsafe { T::from_raw(self.slot) }, Some(self.gc))
 	}
 }
 
 /// A trait used to indicate something can be used as par tof a [`GcSlot`].
 ///
 /// # Safety
-/// Types must ensure that the `TYPE_REPR` is nonzero, uniquely identifies that type, and only
+/// Types must ensure that the `TYPE_FLAGS` is nonzero, uniquely identifies that type, and only
 /// contains some union of [`Flags::TYPE_0`] and [`Flags::TYPE_1`].
 ///
-/// "Uniquely identifies that type" means if `slot.flags & Flags::TYPE_MASK == TYPE_REPR`, then the
+/// "Uniquely identifies that type" means if `slot.flags & Flags::TYPE_MASK == TYPE_FLAGS`, then the
 /// type of the underlying data in the  [`GcSlot`] must be `Self`, and no other type has the same
 /// flag representation.
 ///
@@ -80,7 +87,7 @@ impl<'gc, T: GcSlotable<'gc>> SlotBuilder<'gc, T> {
 pub(crate) unsafe trait GcSlotable<'gc>: Markable {
 	/// A non-zero union of either [`Flags::TYPE_0`] and [`Flags::TYPE_1`] which uniquely identifies
 	/// this type.
-	const TYPE_REPR: Flags;
+	const TYPE_FLAGS: Flags;
 
 	/// Converts from the `slot` to an instance of `Self`.
 	///
@@ -140,8 +147,8 @@ impl GcSlot {
 	/// The caller must ensure that the `data` of `self` is suitably initialized for a value of
 	/// type `T`, if `self` indeed is a `T`.
 	pub unsafe fn downcast<'x, T: GcSlotable<'x>>(&'x self) -> Option<T> {
-		if (self.flags_old() & Flags::TYPE_MASK).contains(T::TYPE_REPR) {
-			// SAFETY: `GcSlotable` implementations ensure that `T::TYPE_REPR` uniquely picks out
+		if (self.flags_old() & Flags::TYPE_MASK).contains(T::TYPE_FLAGS) {
+			// SAFETY: `GcSlotable` implementations ensure that `T::TYPE_FLAGS` uniquely picks out
 			// `T`, and the caller guarantees that data has all been initialized.
 			Some(unsafe { T::from_raw(self) })
 		} else {
@@ -181,8 +188,8 @@ impl GcSlot {
 	}
 
 	pub(super) unsafe fn deallocate(&self) {
-		// If it's static, then don't deallocat eit.
-		if self.flags_old().contains(Flags::GC_STATIC) {
+		// If it's static, then don't deallocate it.
+		if self.flags.load(Ordering::SeqCst).contains(Flags::GC_STATIC) {
 			return;
 		}
 
