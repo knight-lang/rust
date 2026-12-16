@@ -414,7 +414,7 @@ impl ValueInner {
 
 		if let Some(list) = unsafe { Self::as_list(this) } {
 			unsafe {
-				list.mark();
+				GarbageCollected::mark(&list);
 			}
 		}
 	}
