@@ -1,7 +1,5 @@
 use crate::gc::slot::{GcSlot, GcSlotable};
-use crate::gc::{
-	Allocated, AsValueInner, AtomicFlags, Flags, GarbageCollected, Gc, GcRoot, Markable, ValueInner,
-};
+use crate::gc::{Allocated, AsValueInner, AtomicFlags, Flags, Gc, GcRoot, Markable, ValueInner};
 use crate::parser::{ParseError, Parseable, Parser};
 use crate::strings::KnStr;
 use crate::value::{Boolean, Integer, KnString, NamedType, ToBoolean, ToInteger, ToKnString};
@@ -524,35 +522,6 @@ unsafe impl Markable for List<'_> {
 }
 
 unsafe impl Allocated for List<'_> {
-	unsafe fn deallocate(self) {
-		let (flags, inner) = self.flags_and_inner();
-		debug_assert!(!flags.contains(Flags::GC_STATIC), "<called deallocate on a static?>");
-
-		// If the string isn't allocated, then just return early.
-		if !flags.contains(ALLOCATED_FLAG) {
-			return;
-		}
-
-		// Free the memory associated with the allocated pointer.
-
-		unsafe {
-			let ptr = (&raw mut (*inner).kind.alloc.ptr).read() as *mut Value<'_>;
-			let len = (&raw mut (*inner).kind.alloc.len).read();
-
-			drop(Vec::from_raw_parts(ptr, len, len));
-		}
-	}
-}
-
-unsafe impl GarbageCollected for List<'_> {
-	unsafe fn mark(&self) {
-		for value in self {
-			unsafe {
-				value.mark();
-			}
-		}
-	}
-
 	unsafe fn deallocate(self) {
 		let (flags, inner) = self.flags_and_inner();
 		debug_assert!(!flags.contains(Flags::GC_STATIC), "<called deallocate on a static?>");

@@ -414,7 +414,7 @@ impl ValueInner {
 
 		if let Some(list) = unsafe { Self::as_list(this) } {
 			unsafe {
-				GarbageCollected::mark(&list);
+				list.mark();
 			}
 		}
 	}
@@ -430,7 +430,7 @@ impl ValueInner {
 			}
 		} else if let Some(list) = unsafe { Self::as_list(this) } {
 			unsafe {
-				GarbageCollected::deallocate(list);
+				list.deallocate();
 			}
 		} else if check {
 			unreachable!("non-list non-string encountered?");

@@ -1,4 +1,4 @@
-use crate::gc::GarbageCollected;
+use crate::gc::Markable;
 #[cfg(feature = "extensions")]
 use crate::vm::opcode::Interrupt;
 use std::cmp::Ordering;
