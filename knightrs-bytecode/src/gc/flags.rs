@@ -18,6 +18,11 @@ bitflags::bitflags! {
 		/// Indicates a value is static, and shouldn't be a part of the GC cycle.
 		const GC_STATIC = 1 << 1;
 
+		/// A combination of flags that indicates a [`GcSlot`] is currently being constructed.
+		///
+		/// Once the GcSlot is done being initialized, this flag is cleared.
+		const GC_INIT = Self::GC_MARKED.union(Self::GC_STATIC).bits();
+
 		/// The first flag that types can use in their [`GcSlotable::TYPE_REPR`].
 		const TYPE_0 = 1 << 2;
 

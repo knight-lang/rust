@@ -2,9 +2,9 @@
 // behind a mutable reference and a normal reference.
 use std::marker::PhantomData;
 use std::mem::{align_of, size_of, MaybeUninit};
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::Ordering;
 
-use crate::gc::{Allocated, Flags, Markable};
+use crate::gc::{Allocated, AtomicFlags, Flags, Markable};
 use crate::value::{KnString, List};
 
 /// An intentionally-empty type used to force alignments of enclosing structs to be
@@ -29,14 +29,14 @@ pub(crate) struct GcSlot {
 
 	/// The flags associated with this [`GcSlot`].
 	///
-	/// This is actually an [`Flag`] type, but since `Atomic<...>` isn't stable, it's `AtomicU8` now.
+	/// This is actually an [`Flag`] type, but since `Atomic<...>` isn't stable, it's `AtomicFlags` now.
 	///
 	/// An all-zero `flags` indicates that the GC slot is unused; implementations must ensure that
 	/// when manipulating `flags` they don't accidentally set it to 0.
-	flags: AtomicU8,
+	flags: AtomicFlags,
 
 	/// All the remaining data associated with the slot
-	data: [MaybeUninit<u8>; Self::SLOT_SIZE - size_of::<AtomicU8>()],
+	data: [MaybeUninit<u8>; Self::SLOT_SIZE - size_of::<AtomicFlags>()],
 }
 
 // Ensure size and alignment for `GcSlot` are valid
@@ -53,13 +53,14 @@ impl<'gc, T: GcSlotable<'gc>> SlotBuilder<'gc, T> {
 		debug_assert!(!custom_flags.contains(Flags::NON_CUSTOM_MASK));
 
 		unsafe {
-			GcSlot::set_flags(slot, T::TYPE_REPR | custom_flags);
+			GcSlot::set_flags(slot, T::TYPE_REPR | custom_flags | Flags::GC_INIT);
 		}
 
 		Self { slot, _phantom: PhantomData }
 	}
 
 	pub unsafe fn finish(self) -> T {
+		let _ = unsafe { &*GcSlot::flags(self.slot) }.fetch_remove(Flags::GC_INIT, Ordering::SeqCst);
 		todo!()
 	}
 }
@@ -102,8 +103,8 @@ impl GcSlot {
 	#[allow(clippy::declare_interior_mutable_const)] // It's meant to be copied as needed
 	pub const EMPTY: GcSlot = GcSlot {
 		_align: Alignment,
-		flags: AtomicU8::new(0),
-		data: [MaybeUninit::uninit(); Self::SLOT_SIZE - size_of::<AtomicU8>()],
+		flags: AtomicFlags::new(Flags::EMPTY),
+		data: [MaybeUninit::uninit(); Self::SLOT_SIZE - size_of::<AtomicFlags>()],
 	};
 
 	/// Sets the flags to `flags`.
@@ -111,21 +112,21 @@ impl GcSlot {
 	/// # Safety
 	/// flags needs to be valid. or something? i need to figure out how safety with slots works.
 	pub(super) unsafe fn set_flags(this: *const Self, flags: Flags) {
-		unsafe { &*Self::flags(this) }.store(flags.bits(), Ordering::SeqCst);
+		unsafe { &*Self::flags(this) }.store(flags, Ordering::SeqCst);
 	}
 
-	fn flags(this: *const Self) -> *const AtomicU8 {
+	fn flags(this: *const Self) -> *const AtomicFlags {
 		unsafe { &raw const (*this).flags }
 	}
 
 	/// Fetches the flags for the `GcSlot`.
 	fn flags_old(&self) -> Flags {
-		Flags::from_bits(self.flags.load(Ordering::SeqCst)).unwrap()
+		self.flags.load(Ordering::SeqCst)
 	}
 
 	/// Returns whether this slot is currently being occupied or not.
 	pub fn is_unoccupied(&self) -> bool {
-		self.flags.load(Ordering::SeqCst) == Self::UNUSED_FLAGS
+		self.flags.load(Ordering::SeqCst) == Flags::EMPTY
 	}
 
 	/// Returns whether this slot has been marked
@@ -151,8 +152,7 @@ impl GcSlot {
 	/// Marks `self`, and then calls the mark function of the underlying type.
 	pub(super) unsafe fn mark(&self) {
 		// Indicate the current slot as marked, and fetch its flags.
-		let flags =
-			Flags::from_bits(self.flags.fetch_or(Flags::GC_MARKED.bits(), Ordering::SeqCst)).unwrap();
+		let flags = self.flags.fetch_insert(Flags::GC_MARKED, Ordering::SeqCst);
 
 		// If it was already marked, then don't loop again.
 		if flags.contains(Flags::GC_MARKED) {
@@ -216,7 +216,7 @@ impl GcSlot {
 		// 	}
 		// }
 
-		self.flags.store(Self::UNUSED_FLAGS, Ordering::SeqCst);
+		self.flags.store(Flags::EMPTY, Ordering::SeqCst);
 
 		todo!()
 	}
