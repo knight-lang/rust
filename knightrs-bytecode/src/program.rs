@@ -165,7 +165,7 @@ impl<'src, 'path, 'gc> Program<'src, 'path, 'gc> {
 	}
 
 	pub unsafe fn mark(&self) {
-		use crate::gc::GarbageCollected;
+		use crate::gc::Markable;
 
 		for constant in self.constants.iter() {
 			unsafe {

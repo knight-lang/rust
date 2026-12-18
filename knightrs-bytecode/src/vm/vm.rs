@@ -1,4 +1,4 @@
-use crate::gc::GarbageCollected;
+use crate::gc::Markable;
 #[cfg(feature = "extensions")]
 use crate::vm::opcode::Interrupt;
 use std::cmp::Ordering;
@@ -108,7 +108,7 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 		#[cfg(feature = "extensions")]
 		if self.env.opts().extensions.argv {
 			let mut first = true;
-			self.env.gc().pause();
+			self.env.gc()._pause();
 			let argv = argv
 				.into_iter()
 				.skip_while(|ele| {
@@ -135,7 +135,7 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 			unsafe {
 				self.set_variable(crate::program::Compiler::ARGV_VARIABLE_INDEX, argv);
 			}
-			self.env.gc().unpause();
+			self.env.gc()._unpause();
 		}
 
 		#[cfg(not(feature = "extensions"))]

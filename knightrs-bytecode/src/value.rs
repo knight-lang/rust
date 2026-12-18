@@ -4,7 +4,7 @@ use std::cmp::Ordering;
 use std::marker::PhantomData;
 use std::mem::MaybeUninit;
 
-use crate::gc::{GarbageCollected, GcRoot, ValueInner};
+use crate::gc::{Markable, Allocated, GcRoot, ValueInner};
 use crate::strings::KnStr;
 use crate::{program::JumpIndex, vm::Vm, Environment, Error};
 
@@ -53,7 +53,7 @@ union Inner {
 }
 
 #[repr(align(16))]
-pub(crate) struct ValueAlign;
+pub struct ValueAlign;
 sa::assert_eq_size!(ValueAlign, ());
 
 // The amount of bytes expected in an allocated value
@@ -284,14 +284,16 @@ impl<'gc> Value<'gc> {
 	}
 }
 
-unsafe impl GarbageCollected for Value<'_> {
+unsafe impl Markable for Value<'_> {
 	#[inline]
 	unsafe fn mark(&self) {
 		if self.is_alloc() {
 			unsafe { ValueInner::mark(self.0.ptr) }
 		}
 	}
+}
 
+unsafe  impl Allocated for Value<'_> {
 	#[inline]
 	unsafe fn deallocate(self) {
 		if self.is_alloc() {
