@@ -1,18 +1,11 @@
-use crate::value::ValueAlign;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::collections::HashSet;
 use std::fmt::{self, Debug, Formatter};
 use std::mem::MaybeUninit;
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicU8, Ordering};
 
-mod flags;
-pub(crate) use flags::{AtomicFlags, Flags};
-
-#[allow(unused)]
-pub(crate) mod slot;
-#[allow(unused)]
-pub(crate) use slot::GcSlot;
+use crate::value::ValueAlign;
 
 /// Gc is the garbage collector for Knight [`Value`]s.
 ///
@@ -21,30 +14,14 @@ pub(crate) use slot::GcSlot;
 ///
 /// All allocated values are allocated via [`Gc::alloc_value_inner`].
 #[must_use = "dropping `Gc` will leak all its memory"]
-pub struct Gc {
-	paused: AtomicBool,
-	marking: AtomicBool,
-	inner: RefCell<Inner>,
-}
+pub struct Gc(RefCell<Inner>);
 
 struct Inner {
-	// All allocated entries
-	slots: Vec<*mut ValueInner>,
-
-	// The next entry to return
-	current_slot_index: usize,
-
-	// "Root" entries
+	value_inners: Vec<*mut ValueInner>,
+	idx: usize,
 	roots: HashSet<*const ValueInner>,
-
-	// additional makr funcitons
+	paused: bool,
 	mark_fns: HashMap<usize, Box<dyn Fn()>>,
-}
-
-impl Debug for Gc {
-	fn fmt(&self, f: &mut Formatter) -> fmt::Result {
-		f.debug_struct("Gc").finish()
-	}
 }
 
 pub const ALLOC_VALUE_SIZE: usize = 32;
@@ -54,15 +31,43 @@ pub struct ValueInner {
 	_align: ValueAlign,
 	// Note if `flags` is zero that means the field is unused. This won't happen when it's used
 	// because the `IS_XXX` bits will be set, at a minimum.
-	flags: AtomicFlags,
+	flags: AtomicU8,
 	// TODO: make this data maybeuninit
 	data: [MaybeUninit<u8>; ALLOC_VALUE_SIZE - std::mem::size_of::<AtomicU8>()],
 }
 
+/// Indicates a value has been marked active during a mark-and-sweep.
+const FLAG_GC_MARKED: u8 = 1 << 0;
+
+/// Indicates a value is static, and shouldn't be a part of the GC cycle.
+pub const FLAG_GC_STATIC: u8 = 1 << 1;
+
+/// Indicates the [`ValueInner`] contains a [`KnString`].
+pub const FLAG_IS_STRING: u8 = 1 << 2;
+
+/// Indicates the [`ValueInner`] contains a [`List`].
+pub const FLAG_IS_LIST: u8 = 1 << 3;
+
+/// Indicates the [`ValueInner`] contains a custom type.
+/// (Note: must check if [`FLAG_IS_STRING`] isn't set, as it uses `FLAG_CUSTOM_0_DONTUSE`)
+pub const FLAG_IS_CUSTOM: u8 = 1 << 4;
+
+/// An unused flag that types can use for their own purposes.
+pub const FLAG_CUSTOM_0: u8 = 1 << 4;
+
+/// An unused flag that types can use for their own purposes.
+pub const FLAG_CUSTOM_1: u8 = 1 << 5;
+
+/// An unused flag that types can use for their own purposes.
+pub const FLAG_CUSTOM_2: u8 = 1 << 6;
+
+/// An unused flag that types can use for their own purposes.
+pub const FLAG_CUSTOM_3: u8 = 1 << 7;
+
 #[allow(clippy::declare_interior_mutable_const)] // It's meant to be copied as needed
 const EMPTY_INNER: ValueInner = ValueInner {
 	_align: ValueAlign,
-	flags: AtomicFlags::new(Flags::EMPTY),
+	flags: AtomicU8::new(0),
 	data: [MaybeUninit::uninit(); ALLOC_VALUE_SIZE - std::mem::size_of::<AtomicU8>()],
 };
 
@@ -88,82 +93,48 @@ impl Default for Gc {
 impl Gc {
 	/// Constructs a new [`Gc`] with the given `opts`, and returns it.
 	pub fn new(opts: &GcOptions) -> Self {
-		Self {
-			paused: AtomicBool::new(false),
-			marking: AtomicBool::new(false),
-			inner: Inner {
-				slots: (0..opts.starting_cap).map(|_| Box::into_raw(Box::new(EMPTY_INNER))).collect(),
+		Self(
+			Inner {
+				value_inners: (0..opts.starting_cap)
+					.map(|_| Box::into_raw(Box::new(EMPTY_INNER)))
+					.collect(),
 				roots: HashSet::new(),
-				current_slot_index: 0,
+				idx: 0,
+				paused: false,
 				mark_fns: HashMap::new(),
 			}
 			.into(),
-		}
+		)
 	}
 
-	/// Executes a function, calling [`Gc::shutdown`] afterwards.
-	///
-	/// As this function consumes `self` directly, and only passes a reference to the `func`, it is
-	/// safe to call (as rust statically ensures no `'gc` references will outlive it.)
-	pub fn execute<T>(self, func: impl FnOnce(&Self) -> T) -> T {
+	// SAFETY: caller has to ensure that nothing allocated by `gc` escapes.
+	pub unsafe fn run<T>(self, func: impl FnOnce(&Self) -> T) -> T {
 		let result = func(&self);
-
-		// SAFETY: This function consumes `self` directly, and only passes a reference to `func`,
-		// so there's no way that any live references to `self` will still exist.
 		unsafe {
 			self.shutdown();
 		}
-
 		result
 	}
 
-	/// Pauses the GC, for the duration of the `func`, so it won't be run.
-	///
-	/// This is used to protect critical parts of code where new entries are being added to the GC,
-	/// to prevent it from running and clobbering them.
-	pub fn pause_for<T>(&self, func: impl FnOnce() -> T) -> T {
-		let old = self.paused.swap(true, Ordering::SeqCst);
-
-		let result = func();
-
-		let was_paused_during_func = self.paused.swap(old, Ordering::SeqCst);
-		debug_assert!(was_paused_during_func); // or something got screwed up.
-
-		result
+	pub fn del_mark_fn(&self, index: usize) {
+		let _ = self.0.borrow_mut().mark_fns.remove(&index).expect("mark fn already removed");
 	}
 
-	// TODO: is there a way to not need this
-	#[doc(hidden)]
-	pub fn _pause(&self) {
-		self.paused.store(true, Ordering::SeqCst);
+	pub fn add_mark_fn(&self, func: impl Fn() + 'static) -> usize {
+		let mut inner = self.0.borrow_mut();
+		let len = inner.mark_fns.len();
+		inner.mark_fns.insert(len, Box::new(func));
+		len
 	}
-
-	#[doc(hidden)]
-	pub fn _unpause(&self) {
-		self.paused.store(false, Ordering::SeqCst);
-	}
-
-	// pub fn del_mark_fn(&self, index: usize) {
-	// 	let _ = self.inner.borrow_mut().mark_fns.remove(&index).expect("mark fn already removed");
-	// }
-
-	// pub fn add_mark_fn(&self, func: Box<dyn Fn()>) -> usize {
-	// 	let mut inner = self.inner.borrow_mut();
-	// 	let len = inner.mark_fns.len();
-	// 	inner.mark_fns.insert(len, func);
-	// 	len
-	// }
 
 	/// Shuts down the [`Gc`] by cleaning up all memory associated with it.
 	///
-	/// # Safety <-- todo does this need to be safety?
+	/// # Safety
 	/// Callers must ensure that no references to anything the [`Gc`] has created will be used after
 	/// calling this function.
 	unsafe fn shutdown(self) {
-		debug_assert!(!self.marking.load(Ordering::SeqCst)); // todo: which ordering?
-
 		// TODO: this borrow isnt sound
-		for &inner in &self.inner.borrow().slots {
+		for &inner in &self.0.borrow().value_inners {
 			unsafe {
 				ValueInner::deallocate(inner, false);
 				drop(Box::from_raw(inner));
@@ -171,60 +142,78 @@ impl Gc {
 		}
 	}
 
-	// Scans through the current GC entries, finding the next unoccupied one, if one exists.
-	fn scan_for_open_inner(&self) -> Option<*mut ValueInner> {
-		let mut inner = self.inner.borrow_mut();
-		while inner.current_slot_index < inner.slots.len() {
-			let value_inner = inner.slots[inner.current_slot_index];
-			inner.current_slot_index += 1;
-			if unsafe { &*ValueInner::flags(value_inner) }.load(Ordering::SeqCst) == Flags::EMPTY {
+	fn next_open_inner_(&self) -> Option<*mut ValueInner> {
+		let mut inner = self.0.borrow_mut();
+		while inner.idx < inner.value_inners.len() {
+			let value_inner = inner.value_inners[inner.idx];
+			inner.idx += 1;
+			if unsafe { &*ValueInner::flags(value_inner) }.load(Ordering::SeqCst) == 0 {
 				return Some(value_inner);
 			}
 		}
 		None
 	}
 
-	// Gets an unoccupied `ValueInner`, if one exists.
 	fn next_open_inner(&self) -> *mut ValueInner {
-		// If we can find one, then use that.
-		if let Some(inner) = self.scan_for_open_inner() {
+		if let Some(inner) = self.next_open_inner_() {
 			return inner;
 		}
 
-		// Let's try to do a GC if we can, and see if we find one now.
-		if !self.paused.load(Ordering::SeqCst) {
+		// TODO
+		/*
+		if !self.0.borrow().paused && false {
 			unsafe {
 				self.mark_and_sweep();
 			}
-			self.inner.borrow_mut().current_slot_index = 0;
-			if let Some(inner) = self.scan_for_open_inner() {
-				return inner;
-			}
+			self.0.borrow_mut().idx = 0;
 		}
+		*/
 
-		// nothing matched, even after doing a GC run. Let's increase the capacity, and try once again.
-		let len = self.inner.borrow().slots.len();
-		self.inner.borrow_mut().slots.extend((0..=len).map(|_| Box::into_raw(Box::new(EMPTY_INNER))));
+		// extend the length
+		let len = self.0.borrow().value_inners.len();
+		self
+			.0
+			.borrow_mut()
+			.value_inners
+			.extend((0..=len).map(|_| Box::into_raw(Box::new(EMPTY_INNER))));
 
-		self.scan_for_open_inner().expect("we just extended")
+		self.next_open_inner_().expect("we just extended")
 	}
 
-	/// Allocate another [`GcSlot`], possibly triggering a GC cycle if needed.
-	///
-	/// `custom_flags` must contain a union of any number (or zero) of the "custom" flags on
-	/// the [`Flags`] type: [`Flags::CUSTOM_0`], [`Flags::CUSTOM_1`] , [`Flags::CUSTOM_2`],
-	/// and [`Flags::CUSTOM_3`].
-	///
-	/// # Safety
-	/// Callers must ensure that `custom_flags` is either zero, or only contains "custom flags"---
-	/// it may not include any other [`Flags`] entries.
-	#[allow(unused)]
-	pub(crate) unsafe fn allocate<'gc, T: slot::GcSlotable<'gc> + AsValueInner>(
-		&'gc self,
-		custom_flags: Flags,
-	) -> slot::SlotBuilder<'gc, T> {
-		unsafe { slot::SlotBuilder::new(self, self.next_open_inner().cast(), custom_flags) }
+	pub fn pause(&self) {
+		let mut inner = self.0.borrow_mut();
+		assert!(!inner.paused);
+		inner.paused = true;
 	}
+
+	pub fn unpause(&self) {
+		let mut inner = self.0.borrow_mut();
+		assert!(inner.paused);
+		inner.paused = false;
+	}
+
+	// pub unsafe fn alloc_value_inner3(&mut self, flags: u8) -> *mut ValueInner2<[u8; 10000]> {
+	// 	unsafe { self.alloc_value_inner2::<[u8; 10000]>(flags) }
+	// }
+
+	// pub unsafe fn alloc_value_inner2<T>(&mut self, flags: u8) -> *mut ValueInner2<T> {
+	// 	const {
+	// 		let size = std::mem::size_of::<ValueInner2<T>>();
+	// 		assert!(size <= ALLOC_VALUE_SIZE);
+	// 		assert!(size <= ALLOC_VALUE_SIZE);
+	// 	}
+	// 	// };
+
+	// 	// fn size<const N: usize>(_: [(); N]) {}
+	// 	// size([(); std::mem::size_of::<ValueInner2<T>>()]);
+	// 	// // const SIZE: usize = {
+	// 	// // 	let size = ;
+	// 	// // 	assert!(size <= ALLOC_VALUE_SIZE);
+	// 	// // };
+
+	// 	std::ptr::null_mut()
+	// 	// debug_assert_eq!(flags & FLAG_GC_MARKED, 0, "cannot already be marked");
+	// }
 
 	/// Allocate another [`ValueInner`], possibly triggering a GC cycle if needed.
 	///
@@ -234,35 +223,37 @@ impl Gc {
 	///
 	/// # Safety
 	/// Callers must ensure the above conditions are satisfied.
-	pub unsafe fn alloc_value_inner(&self, flags: Flags) -> *mut ValueInner {
-		debug_assert!(!flags.contains(Flags::GC_MARKED), "cannot already be marked");
+	pub unsafe fn alloc_value_inner(&self, flags: u8) -> *mut ValueInner {
+		debug_assert_eq!(flags & FLAG_GC_MARKED, 0, "cannot already be marked");
 
 		#[cfg(debug_assertions)]
 		{
-			// let ty = flags.contains(Flags::IS_STRING | Flags::IS_LIST | Flags::IS_CUSTOM);
-			// // If we have all of them set, or
-			// if ty == Flags::IS_STRING || ty == (Flags::IS_STRING | Flags::IS_CUSTOM) {
-			// 	// that works
-			// } else if ty == Flags::IS_LIST || ty == (Flags::IS_LIST | Flags::IS_CUSTOM) {
-			// 	// also that works
-			// } else if ty == Flags::IS_CUSTOM {
-			// 	// that also works
-			// } else {
-			// 	unreachable!("type passed in wasn't correct: {flags:08b}");
-			// }
+			let ty = flags & (FLAG_IS_STRING | FLAG_IS_LIST | FLAG_IS_CUSTOM);
+			// If we have all of them set, or
+			if ty == FLAG_IS_STRING || ty == (FLAG_IS_STRING | FLAG_IS_CUSTOM) {
+				// that works
+			} else if ty == FLAG_IS_LIST || ty == (FLAG_IS_LIST | FLAG_IS_CUSTOM) {
+				// also that works
+			} else if ty == FLAG_IS_CUSTOM {
+				// that also works
+			} else {
+				unreachable!("type passed in wasn't correct: {flags:08b}");
+			}
 		}
 
-		// #[cfg(debug_assertions)]
-		// if !self.inner.borrow().paused {
-		// 	unsafe {
-		// 		self.mark_and_sweep();
-		// 	}
-		// }
+		/*
+		#[cfg(debug_assertions)] // always sweep after every allocation when testing
+		if !self.0.borrow().paused && false {
+			unsafe {
+				self.mark_and_sweep();
+			}
+		}
+		*/
 
 		let inner = self.next_open_inner();
 
 		unsafe {
-			(&raw mut (*inner).flags).write(AtomicFlags::new(flags));
+			(&raw mut (*inner).flags).write(AtomicU8::new(flags));
 		}
 
 		inner
@@ -274,76 +265,38 @@ impl Gc {
 	// /// children will be checked when marking-and-sweeping.
 	// pub fn add_root(&self, root: Value) {
 	// 	if root.__is_alloc() {
-	// 		self.inner.borrow_mut().roots.insert(unsafe { root.__as_alloc() });
+	// 		self.0.borrow_mut().roots.insert(unsafe { root.__as_alloc() });
 	// 	}
 	// }
 
 	// pub only for testing
 	pub unsafe fn mark_and_sweep(&self) {
-		// if we're currently marking, do not mark.
-		if self.marking.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).is_err() {
-			return;
-		}
-
-		for mark_fn in self.inner.borrow().mark_fns.values() {
+		for mark_fn in self.0.borrow().mark_fns.values() {
 			mark_fn();
 		}
 
 		// Mark all elements accessible from the root
-		for &root in &self.inner.borrow().roots {
+		for &root in &self.0.borrow().roots {
 			unsafe {
 				ValueInner::mark(root);
 			}
 		}
 
 		// Sweep everything that's not needed
-		for &inner in &self.inner.borrow().slots {
+		for &inner in &self.0.borrow().value_inners {
 			let old =
-				unsafe { &*ValueInner::flags(inner) }.fetch_remove(Flags::GC_MARKED, Ordering::SeqCst);
+				unsafe { &*ValueInner::flags(inner) }.fetch_and(!FLAG_GC_MARKED, Ordering::SeqCst);
 
-			debug_assert!(!old.contains(Flags::GC_STATIC), "attempted to sweep a static flag?");
+			debug_assert_eq!(old & FLAG_GC_STATIC, 0, "attempted to sweep a static flag?");
 
 			// If it wasn't previously marked, then free it.
-			if old.contains(Flags::GC_MARKED) {
+			if old & FLAG_GC_MARKED == 0 {
 				unsafe {
 					ValueInner::deallocate(inner, false);
 				}
 			}
 		}
-
-		self.marking.store(false, Ordering::SeqCst);
 	}
-}
-
-/// A trait implemented by types that can be garbage collected.
-///
-/// # Safety
-/// Implementors must ensure that all [`Markable`] types reachable from `self` are `mark`ed
-/// themselves. If this is violated, double frees can occur.
-pub unsafe trait Markable {
-	/// Mark all the values reachable from `self` as "active".
-	///
-	/// Note that this will be called after `self` itself has been marked, so only children reachable
-	/// from `self` need to be marked.
-	///
-	/// # Safety
-	/// This may only be called during the `mark`ing of types themselves---calling this when the
-	/// [`GC`] is not actively marking things is undefined.
-	unsafe fn mark(&self);
-}
-
-/// A Trait implemented by types that are able to be garbage collected.
-///
-/// # Safety
-/// ...
-pub unsafe trait Allocated: Markable {
-	/// Frees all the memory relating to `self`, **but not** memory relating to other
-	/// [`GcSlotable`] types, as those types will have their own `deallocate` called as needed.
-	///
-	/// # Safety
-	/// It's fundamentally unsafe to call this function from anywhere other than within the [`GC`],
-	/// as the GC is in charge of dictating which types need to be allocated.
-	unsafe fn deallocate(self);
 }
 
 /// A Trait implemented by types that are able to be garbage collected.
@@ -378,12 +331,12 @@ pub unsafe trait GarbageCollected {
 
 impl ValueInner {
 	/// Gets the flags
-	fn flags(this: *const Self) -> *const AtomicFlags {
+	fn flags(this: *const Self) -> *const AtomicU8 {
 		unsafe { &raw const (*this).flags }
 	}
 
 	pub(crate) unsafe fn as_knstring<'gc>(this: *const Self) -> Option<crate::value::KnString<'gc>> {
-		if unsafe { &*Self::flags(this) }.load(Ordering::SeqCst).contains(Flags::IS_STRING) {
+		if unsafe { &*Self::flags(this) }.load(Ordering::SeqCst) & FLAG_IS_STRING != 0 {
 			Some(unsafe { crate::value::KnString::from_raw(this) })
 		} else {
 			None
@@ -391,7 +344,7 @@ impl ValueInner {
 	}
 
 	pub(crate) unsafe fn as_list<'gc>(this: *const Self) -> Option<crate::value::List<'gc>> {
-		if unsafe { &*Self::flags(this) }.load(Ordering::SeqCst).contains(Flags::IS_LIST) {
+		if unsafe { &*Self::flags(this) }.load(Ordering::SeqCst) & FLAG_IS_LIST != 0 {
 			Some(unsafe { crate::value::List::from_raw(this) })
 		} else {
 			None
@@ -399,15 +352,15 @@ impl ValueInner {
 	}
 
 	pub(crate) unsafe fn mark(this: *const Self) {
-		let flags = unsafe { &*Self::flags(this) }.fetch_insert(Flags::GC_MARKED, Ordering::SeqCst);
+		let flags = unsafe { &*Self::flags(this) }.fetch_or(FLAG_GC_MARKED, Ordering::SeqCst);
 
 		// Don't mark static things
-		if flags.contains(Flags::GC_STATIC) {
+		if flags & FLAG_GC_STATIC != 0 {
 			return;
 		}
 
 		// If it was already marked, it's a loop, don't go again
-		if flags.contains(Flags::GC_MARKED) {
+		if flags & FLAG_GC_MARKED != 0 {
 			dbg!("can we even loop?");
 			return;
 		}
@@ -420,13 +373,11 @@ impl ValueInner {
 	}
 
 	pub(crate) unsafe fn deallocate(this: *const Self, check: bool) {
-		debug_assert!(!unsafe { &*Self::flags(this) }
-			.load(Ordering::SeqCst)
-			.contains(Flags::GC_STATIC));
+		debug_assert_eq!(unsafe { &*Self::flags(this) }.load(Ordering::SeqCst) & FLAG_GC_STATIC, 0);
 
 		if let Some(string) = unsafe { Self::as_knstring(this) } {
 			unsafe {
-				GarbageCollected::deallocate(string);
+				string.deallocate();
 			}
 		} else if let Some(list) = unsafe { Self::as_list(this) } {
 			unsafe {
@@ -437,7 +388,7 @@ impl ValueInner {
 		}
 
 		// Mark it as `0` to indicate it's unused.
-		unsafe { &*Self::flags(this) }.store(Flags::EMPTY, Ordering::SeqCst);
+		unsafe { &*Self::flags(this) }.store(0, Ordering::SeqCst);
 	}
 }
 
@@ -458,7 +409,7 @@ impl<'gc, T: AsValueInner> GcRoot<'gc, T> {
 	// safety: that from_value_inner seems like it could be unsafe potentially lol
 	pub fn new(t: &T, gc: &'gc Gc) -> Self {
 		let inner = t.as_value_inner();
-		gc.inner.borrow_mut().roots.insert(inner);
+		gc.0.borrow_mut().roots.insert(inner);
 
 		Self(unsafe { T::from_value_inner(inner) }, Some(gc))
 	}
@@ -492,7 +443,7 @@ impl<'gc, T: AsValueInner> GcRoot<'gc, T> {
 
 	fn unroot_inner(&mut self) {
 		if let Some(gc) = self.1 {
-			let mut gc_inner = gc.inner.borrow_mut();
+			let mut gc_inner = gc.0.borrow_mut();
 			let inner = self.0.as_value_inner();
 
 			if !gc_inner.roots.remove(&inner) {

@@ -1,7 +1,4 @@
-use crate::gc::slot::{GcSlot, GcSlotable};
-use crate::gc::{
-	Allocated, AsValueInner, AtomicFlags, Flags, GarbageCollected, Gc, GcRoot, Markable, ValueInner,
-};
+use crate::gc::{self, AsValueInner, GarbageCollected, Gc, GcRoot, ValueInner};
 use crate::parser::{ParseError, ParseErrorKind, Parseable, Parser};
 use crate::value::{Boolean, Integer, List, NamedType, ToBoolean, ToInteger, ToList};
 use crate::{Environment, Options};
@@ -9,7 +6,7 @@ use std::fmt::{self, Debug, Display, Formatter};
 use std::marker::PhantomData;
 use std::mem::{align_of, size_of, ManuallyDrop, MaybeUninit};
 use std::slice::SliceIndex;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicU8, Ordering};
 
 use super::{ValueAlign, ALLOC_VALUE_SIZE_IN_BYTES};
 use crate::strings::{KnStr, StringError};
@@ -27,7 +24,6 @@ pub trait ToKnString<'gc> {
 }
 
 pub(crate) mod consts {
-
 	#[allow(clippy::wildcard_imports)]
 	use super::*;
 
@@ -42,7 +38,7 @@ pub(crate) mod consts {
 		Inner {
 			_alignment: ValueAlign,
 			// TODO: make the `FLAG_CUSTOM_2` use a function.
-			flags: AtomicFlags::new(Flags::GC_STATIC.union(Flags::IS_LIST).union(ALLOCATED_FLAG)),
+			flags: AtomicU8::new(gc::FLAG_GC_STATIC | gc::FLAG_IS_LIST | ALLOCATED_FLAG),
 			kind: Kind {
 				alloc: Alloc {
 					_padding: MaybeUninit::uninit(),
@@ -106,7 +102,7 @@ pub(crate) mod consts {
 #[repr(C)]
 struct Inner {
 	_alignment: ValueAlign,
-	flags: AtomicFlags,
+	flags: AtomicU8,
 	kind: Kind,
 }
 
@@ -121,10 +117,10 @@ unsafe impl Send for Inner {}
 unsafe impl Sync for KnString<'_> {}
 unsafe impl Sync for Inner {}
 
-const ALLOCATED_FLAG: Flags = Flags::CUSTOM_0;
-const SIZE_MASK_FLAG: Flags = Flags::CUSTOM_1.union(Flags::CUSTOM_2).union(Flags::CUSTOM_3);
+const ALLOCATED_FLAG: u8 = gc::FLAG_CUSTOM_0;
+const SIZE_MASK_FLAG: u8 = gc::FLAG_CUSTOM_1 | gc::FLAG_CUSTOM_2 | gc::FLAG_CUSTOM_3;
 const SIZE_MASK_SHIFT: u8 = 5;
-const MAX_EMBEDDED_LENGTH: usize = (SIZE_MASK_FLAG.bits() >> SIZE_MASK_SHIFT) as usize;
+const MAX_EMBEDDED_LENGTH: usize = (SIZE_MASK_FLAG >> SIZE_MASK_SHIFT) as usize;
 
 #[repr(C)]
 union Kind {
@@ -156,7 +152,7 @@ impl Default for KnString<'_> {
 	fn default() -> Self {
 		static EMPTY_INNER: Inner = Inner {
 			_alignment: ValueAlign,
-			flags: AtomicFlags::new(Flags::IS_STRING.union(Flags::GC_STATIC)),
+			flags: AtomicU8::new(gc::FLAG_IS_STRING | gc::FLAG_GC_STATIC),
 			kind: Kind { embedded: [0; MAX_EMBEDDED_LENGTH] },
 		};
 
@@ -220,19 +216,22 @@ impl<'gc> KnString<'gc> {
 		Self(raw.cast(), PhantomData)
 	}
 
+	// Allocate the underlying `ValueInner`.
+	fn allocate(flags: u8, gc: &'gc Gc) -> *mut Inner {
+		unsafe { gc.alloc_value_inner(gc::FLAG_IS_STRING | flags).cast::<Inner>() }
+	}
+
 	// SAFETY: `source.len()` needs to be `<= MAX_EMBEDDED_LENGTH`, otherwise we copy off the end.
 	unsafe fn new_embedded(source: &str, gc: &'gc Gc) -> GcRoot<'gc, Self> {
 		let len = source.len();
 		debug_assert!(len <= MAX_EMBEDDED_LENGTH);
 
 		// Allocate the `Inner`.
-		let builder =
-			unsafe { gc.allocate::<Self>(Flags::new_custom((len as u8) << SIZE_MASK_SHIFT)) };
-		let slot = builder.slot().cast::<Inner>();
+		let inner = Self::allocate((len as u8) << SIZE_MASK_SHIFT, gc);
 
 		// SAFETY:
-		// - `Self::allocate` guarantees `(*builder).kind.embedded` is non-null and properly aligned
-		let embedded_ptr = unsafe { (&raw mut (*slot).kind.embedded) }.cast::<u8>();
+		// - `Self::allocate` guarantees `(*inner).kind.embedded` is non-null and properly aligned
+		let embedded_ptr = unsafe { (&raw mut (*inner).kind.embedded) }.cast::<u8>();
 
 		// SAFETY
 		// - caller guarantees that `source` has at least `len` bytes, so the `embedded_ptr` and
@@ -243,7 +242,7 @@ impl<'gc> KnString<'gc> {
 			embedded_ptr.copy_from_nonoverlapping(source.as_ptr(), len);
 		}
 
-		unsafe { builder.finish() }
+		GcRoot::new(&Self(inner, PhantomData), gc)
 	}
 
 	// SAFETY: source.len() cannot be zero
@@ -251,25 +250,24 @@ impl<'gc> KnString<'gc> {
 		let len = source.len();
 
 		// Allocate the `Inner`.
-		let builder = unsafe { gc.allocate::<Self>(ALLOCATED_FLAG) };
-		let slot = builder.slot().cast::<Inner>();
+		let inner = Self::allocate(ALLOCATED_FLAG, gc);
 
 		// SAFETY: `Self::allocate` guarantees it'll be aligned and non-null
 		unsafe {
-			(&raw mut (*slot).kind.alloc.len).write(len);
+			(&raw mut (*inner).kind.alloc.len).write(len);
 		}
 
 		source.shrink_to_fit();
 
 		// SAFETY: `Self::allocate` guarantees it'll be aligned and non-null
 		unsafe {
-			(&raw mut (*slot).kind.alloc.ptr).write(ManuallyDrop::new(source).as_mut_ptr());
+			(&raw mut (*inner).kind.alloc.ptr).write(ManuallyDrop::new(source).as_mut_ptr());
 		}
 
-		unsafe { builder.finish() }
+		GcRoot::new(&Self(inner, PhantomData), gc)
 	}
 
-	fn flags_and_inner(&self) -> (Flags, *mut Inner) {
+	fn flags_and_inner(&self) -> (u8, *mut Inner) {
 		unsafe {
 			// TODO: orderings
 			((*self.0).flags.load(Ordering::SeqCst), self.0 as _)
@@ -282,7 +280,7 @@ impl<'gc> KnString<'gc> {
 		let (flags, inner) = self.flags_and_inner();
 
 		unsafe {
-			let slice_ptr = if flags.contains(ALLOCATED_FLAG) {
+			let slice_ptr = if flags & ALLOCATED_FLAG != 0 {
 				(&raw const (*inner).kind.alloc.ptr).read()
 			} else {
 				(*inner).kind.embedded.as_ptr()
@@ -297,10 +295,10 @@ impl<'gc> KnString<'gc> {
 	pub fn len(&self) -> usize {
 		let (flags, inner) = self.flags_and_inner();
 
-		if flags.contains(ALLOCATED_FLAG) {
+		if flags & ALLOCATED_FLAG != 0 {
 			unsafe { (&raw const (*inner).kind.alloc.len).read() }
 		} else {
-			(flags.bits() as usize) >> SIZE_MASK_SHIFT
+			(flags as usize) >> SIZE_MASK_SHIFT
 		}
 	}
 
@@ -350,7 +348,7 @@ impl<'gc> KnString<'gc> {
 			return self.to_list(env);
 		}
 
-		env.gc()._pause(); // TODO: is this required?
+		env.gc().pause(); // TODO: is this required?
 
 		let chars = self
 			.as_str()
@@ -368,7 +366,7 @@ impl<'gc> KnString<'gc> {
 		// `i32::MAX+1`, which can overflow. so we can't use `new_unvalidated`.
 		let result = List::new(chars, env.opts(), env.gc())?;
 
-		env.gc()._unpause();
+		env.gc().unpause();
 
 		Ok(result)
 	}
@@ -455,44 +453,6 @@ impl Display for KnString<'_> {
 	}
 }
 
-unsafe impl<'gc> GcSlotable<'gc> for KnString<'gc> {
-	const TYPE_FLAGS: Flags = Flags::TYPE_0;
-
-	unsafe fn from_raw(slot: *const GcSlot) -> Self {
-		unsafe { Self::from_raw(slot.cast()) }
-	}
-
-	fn into_raw(self) -> *const GcSlot {
-		self.0.cast()
-	}
-}
-
-unsafe impl Markable for KnString<'_> {
-	unsafe fn mark(&self) {
-		// Do nothing, `self` doesn't reference other `GarbageCollected `types.
-		// TODO: If we add in "cons" variants and whatnot, then this should be modified
-	}
-}
-
-unsafe impl Allocated for KnString<'_> {
-	unsafe fn deallocate(self) {
-		let (flags, inner) = self.flags_and_inner();
-		debug_assert!(!flags.contains(Flags::GC_STATIC), "<called deallocate on a static?>");
-
-		// If the string isn't allocated, then just return early.
-		if !flags.contains(ALLOCATED_FLAG) {
-			return;
-		}
-
-		// Free the memory associated with the allocated pointer.
-		unsafe {
-			let ptr = (&raw mut (*inner).kind.alloc.ptr).read() as *mut u8;
-			let len = (&raw mut (*inner).kind.alloc.len).read();
-			drop(String::from_raw_parts(ptr, len, len));
-		}
-	}
-}
-
 unsafe impl GarbageCollected for KnString<'_> {
 	unsafe fn mark(&self) {
 		// Do nothing, `self` doesn't reference other `GarbageCollected `types.
@@ -501,10 +461,10 @@ unsafe impl GarbageCollected for KnString<'_> {
 
 	unsafe fn deallocate(self) {
 		let (flags, inner) = self.flags_and_inner();
-		debug_assert!(!flags.contains(Flags::GC_STATIC), "<called deallocate on a static?>");
+		debug_assert_eq!(flags & gc::FLAG_GC_STATIC, 0, "<called deallocate on a static?>");
 
 		// If the string isn't allocated, then just return early.
-		if !flags.contains(ALLOCATED_FLAG) {
+		if flags & ALLOCATED_FLAG == 0 {
 			return;
 		}
 
@@ -563,20 +523,23 @@ impl<'gc> ToList<'gc> for KnString<'gc> {
 	/// Returns an empty list for `false`, and a list with just `self` if true.
 	#[inline]
 	fn to_list(&self, env: &mut Environment<'gc>) -> crate::Result<GcRoot<'gc, List<'gc>>> {
-		env.gc().pause_for(|| {
-			let chars = self
-				.chars()
-				.map(|c| {
-					// Compliance: the char was already a valid encoding, and is only up
-					// to 4 bytes long.
-					let chr_string = Self::new_unvalidated(c.to_string(), env.gc());
-					unsafe { chr_string.assume_used() }.into()
-				})
-				.collect::<Vec<_>>();
+		env.gc().pause();
 
-			// COMPLIANCE: If `self` is within the container bounds, so is the length of its chars.
-			Ok(List::new_unvalidated(chars, env.gc()))
-		})
+		let chars = self
+			.chars()
+			.map(|c| {
+				// Compliance: the char was already a valid encoding, and is only up
+				// to 4 bytes long.
+				let chr_string = Self::new_unvalidated(c.to_string(), env.gc());
+				unsafe { chr_string.assume_used() }.into()
+			})
+			.collect::<Vec<_>>();
+
+		// COMPLIANCE: If `self` is within the container bounds, so is the length of its chars.
+		let result = List::new_unvalidated(chars, env.gc());
+		env.gc().unpause();
+
+		Ok(result)
 	}
 }
 

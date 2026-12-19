@@ -1,5 +1,4 @@
 use crate::gc::{self, AsValueInner, GarbageCollected, Gc, GcRoot, ValueInner};
-use crate::gc::slot::{GcSlotEntry, Flags};
 use crate::parser::{ParseError, Parseable, Parser};
 use crate::strings::KnStr;
 use crate::value::List;
@@ -35,7 +34,7 @@ struct Inner<'gc> {
 
 impl<'gc> Custom<'gc> {
 	pub fn new<T: CustomType>(data: T, gc: &'gc Gc) -> GcRoot<'gc, Self> {
-		let inner = unsafe { gc.alloc_value_inner(flags | Flags::IS_CUSTOM) }.cast::<Inner>();
+		let inner = unsafe { gc.alloc_value_inner(flags | gc::FLAG_IS_CUSTOM) }.cast::<Inner>();
 
 		match source.len() {
 			0 => GcRoot::new_unchecked(Self::default()),
@@ -45,7 +44,3 @@ impl<'gc> Custom<'gc> {
 		}
 	}
 }
-
-unsafe impl GcSlotEntry for Custom {
-	const TYPE_REPR = Flags::TYPE_0.union(Flags::TYPE_1);
-

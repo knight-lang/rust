@@ -12,11 +12,10 @@ thiserror = "2.0"
 static_assertions = "1.1"
 indexmap = "2.7"
 rand = "0.8"
-bitflags = "2.13"
 clap = { version = "4.5.39", features = ["derive", "cargo"], optional = true }
 
 [features]
-default = ["clap", "check-variables","normal"]
+default = ["clap", "check-variables"]
 unstable-doc-cfg = ["extensions", "compliance", "debugger", "embedded"]
 
 ## The normal features that most usages of knights will need.
