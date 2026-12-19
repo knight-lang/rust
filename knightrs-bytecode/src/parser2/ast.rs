@@ -74,13 +74,24 @@ impl<'path> Ast<'path> {
 
 		let string = KnString::from_knstr(contents, ctx.gc());
 
-		ctx.get_constant2(string);
-		// let string = crate::value::KnString::new(contents.to_string(), parser.opts(), parser.gc())
-		// 	.map_err(|err| ParseErrorKind::from(err).error(span))?;
+		let constant = ctx.gc().pause_for(|| {
+			ctx.get_constant(
+				// SAFETY: gc is paused, so it wont be collected
+				unsafe { string.assume_used().into() },
+			)
+		});
 
-		// parser.Ok(Some(string))
-		todo!()
+		Ok(Some(Self { span, kind: AstKind::Literal(constant) }))
 	}
+
+	// pub fn parse_variable(
+	// 	parser: &mut Parser<'_, 'path, '_>,
+	// 	ctx: &mut Context<'_, '_, '_>,
+	// ) -> Result<'path, Option<Self>> {
+	// 	let Some(quote) = parser.stream_mut().advance_if(|c| c == '\'' || c == '\"') else {
+	// 		return Ok(None);
+	// 	};
+	// }
 }
 
 // impl Ast<'src, 'path, 'gc>

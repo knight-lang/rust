@@ -60,6 +60,11 @@ impl<'src, 'gc, 'opts> Context<'src, 'gc, 'opts> {
 	}
 
 	pub fn get_constant2<T: AsValueInner>(&mut self, value: GcRoot<'gc, T>) -> Constant {
+		// TODO: somehow add the value to `self` withotu always leaking
+
+		let i = Constant(self.constants.len().try_into().expect("too many constants encountered!"));
+		self.constants.push(unsafe { value.assume_used() });
+		i
 		todo!()
 		// if let Some((index, _)) = self.constants.iter().enumerate().find(|(_, v)| value == **v) {
 		// 	return Constant(index.try_into().unwrap());

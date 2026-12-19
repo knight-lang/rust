@@ -2,12 +2,14 @@
 
 pub mod ast;
 pub mod stream;
+mod token;
 mod varname;
 use crate::gc::{AsValueInner, GcRoot};
 use crate::iseq::context::Context;
 pub use crate::parser::{ParseError, ParseErrorKind};
 pub use ast::Ast;
 pub use stream::Stream;
+pub use token::Token;
 pub use varname::VarName;
 
 use crate::strings::KnStr;
