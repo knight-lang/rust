@@ -220,22 +220,19 @@ impl<'gc> KnString<'gc> {
 		Self(raw.cast(), PhantomData)
 	}
 
-	// Allocate the underlying `ValueInner`.
-	fn allocate(flags: Flags, gc: &'gc Gc) -> *mut Inner {
-		unsafe { gc.alloc_value_inner(Flags::IS_STRING | flags).cast::<Inner>() }
-	}
-
 	// SAFETY: `source.len()` needs to be `<= MAX_EMBEDDED_LENGTH`, otherwise we copy off the end.
 	unsafe fn new_embedded(source: &str, gc: &'gc Gc) -> GcRoot<'gc, Self> {
 		let len = source.len();
 		debug_assert!(len <= MAX_EMBEDDED_LENGTH);
 
 		// Allocate the `Inner`.
-		let inner = Self::allocate(Flags::new((len as u8) << SIZE_MASK_SHIFT), gc);
+		let builder =
+			unsafe { gc.allocate::<Self>(Flags::new_custom((len as u8) << SIZE_MASK_SHIFT)) };
+		let slot = builder.slot().cast::<Inner>();
 
 		// SAFETY:
-		// - `Self::allocate` guarantees `(*inner).kind.embedded` is non-null and properly aligned
-		let embedded_ptr = unsafe { (&raw mut (*inner).kind.embedded) }.cast::<u8>();
+		// - `Self::allocate` guarantees `(*builder).kind.embedded` is non-null and properly aligned
+		let embedded_ptr = unsafe { (&raw mut (*slot).kind.embedded) }.cast::<u8>();
 
 		// SAFETY
 		// - caller guarantees that `source` has at least `len` bytes, so the `embedded_ptr` and
@@ -246,7 +243,7 @@ impl<'gc> KnString<'gc> {
 			embedded_ptr.copy_from_nonoverlapping(source.as_ptr(), len);
 		}
 
-		GcRoot::new(&Self(inner, PhantomData), gc)
+		unsafe { builder.finish() }
 	}
 
 	// SAFETY: source.len() cannot be zero
@@ -254,21 +251,22 @@ impl<'gc> KnString<'gc> {
 		let len = source.len();
 
 		// Allocate the `Inner`.
-		let inner = Self::allocate(ALLOCATED_FLAG, gc);
+		let builder = unsafe { gc.allocate::<Self>(ALLOCATED_FLAG) };
+		let slot = builder.slot().cast::<Inner>();
 
 		// SAFETY: `Self::allocate` guarantees it'll be aligned and non-null
 		unsafe {
-			(&raw mut (*inner).kind.alloc.len).write(len);
+			(&raw mut (*slot).kind.alloc.len).write(len);
 		}
 
 		source.shrink_to_fit();
 
 		// SAFETY: `Self::allocate` guarantees it'll be aligned and non-null
 		unsafe {
-			(&raw mut (*inner).kind.alloc.ptr).write(ManuallyDrop::new(source).as_mut_ptr());
+			(&raw mut (*slot).kind.alloc.ptr).write(ManuallyDrop::new(source).as_mut_ptr());
 		}
 
-		GcRoot::new(&Self(inner, PhantomData), gc)
+		unsafe { builder.finish() }
 	}
 
 	fn flags_and_inner(&self) -> (Flags, *mut Inner) {

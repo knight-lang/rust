@@ -1,4 +1,5 @@
-use crate::gc::{AsValueInner, AtomicFlags, Flags, GarbageCollected, Gc, GcRoot, ValueInner};
+use crate::gc::slot::{GcSlot, GcSlotable};
+use crate::gc::{Allocated, AsValueInner, AtomicFlags, Flags, Gc, GcRoot, Markable, ValueInner};
 use crate::parser::{ParseError, Parseable, Parser};
 use crate::strings::KnStr;
 use crate::value::{Boolean, Integer, KnString, NamedType, ToBoolean, ToInteger, ToKnString};
@@ -228,37 +229,38 @@ impl<'gc> List<'gc> {
 		}
 	}
 
-	fn allocate(flags: Flags, gc: &'gc Gc) -> *mut Inner<'gc> {
-		unsafe { gc.alloc_value_inner(flags | Flags::IS_LIST) }.cast::<Inner>()
-	}
-
 	// SAFETY: caller has to ensure source is exactly the right length
 	unsafe fn new_embedded(source: &[Value<'gc>], gc: &'gc Gc) -> GcRoot<'gc, Self> {
-		debug_assert!(source.len() <= MAX_EMBEDDED_LENGTH);
-		let inner = Self::allocate(Flags::new((source.len() as u8) << SIZE_MASK_SHIFT), gc);
+		let len = source.len();
+		debug_assert!(len <= MAX_EMBEDDED_LENGTH);
+
+		let builder =
+			unsafe { gc.allocate::<Self>(Flags::new_custom((len as u8) << SIZE_MASK_SHIFT)) };
+		let slot = builder.slot().cast::<Inner>();
 
 		unsafe {
-			(&raw mut (*inner).kind.embedded)
+			(&raw mut (*slot).kind.embedded)
 				.cast::<Value<'gc>>()
-				.copy_from_nonoverlapping(source.as_ptr(), source.len());
+				.copy_from_nonoverlapping(source.as_ptr(), len);
 		}
 
-		GcRoot::new(&Self(inner), gc)
+		unsafe { builder.finish() }
 	}
 
 	fn new_alloc(mut source: Vec<Value<'gc>>, gc: &'gc Gc) -> GcRoot<'gc, Self> {
 		// debug_assert!(source.len() > MAX_EMBEDDED_LENGTH); TODO: remove me when `add` is updated to use an alloc variant
 
-		let inner = Self::allocate(ALLOCATED_FLAG, gc);
+		let builder = unsafe { gc.allocate::<Self>(ALLOCATED_FLAG) };
+		let slot = builder.slot().cast::<Inner>();
 
 		source.shrink_to_fit();
 
 		unsafe {
-			(&raw mut (*inner).kind.alloc.len).write(source.len());
-			(&raw mut (*inner).kind.alloc.ptr).write(ManuallyDrop::new(source).as_mut_ptr());
+			(&raw mut (*slot).kind.alloc.len).write(source.len());
+			(&raw mut (*slot).kind.alloc.ptr).write(ManuallyDrop::new(source).as_mut_ptr());
 		}
 
-		GcRoot::new(&Self(inner), gc)
+		unsafe { builder.finish() }
 	}
 
 	fn flags_and_inner(&self) -> (Flags, *mut Inner<'gc>) {
@@ -497,7 +499,19 @@ impl Debug for List<'_> {
 	}
 }
 
-unsafe impl GarbageCollected for List<'_> {
+unsafe impl<'gc> GcSlotable<'gc> for List<'gc> {
+	const TYPE_FLAGS: Flags = Flags::TYPE_0;
+
+	unsafe fn from_raw(slot: *const GcSlot) -> Self {
+		unsafe { Self::from_raw(slot.cast()) }
+	}
+
+	fn into_raw(self) -> *const GcSlot {
+		self.0.cast()
+	}
+}
+
+unsafe impl Markable for List<'_> {
 	unsafe fn mark(&self) {
 		for value in self {
 			unsafe {
@@ -505,7 +519,9 @@ unsafe impl GarbageCollected for List<'_> {
 			}
 		}
 	}
+}
 
+unsafe impl Allocated for List<'_> {
 	unsafe fn deallocate(self) {
 		let (flags, inner) = self.flags_and_inner();
 		debug_assert!(!flags.contains(Flags::GC_STATIC), "<called deallocate on a static?>");

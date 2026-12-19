@@ -219,11 +219,11 @@ impl Gc {
 	/// Callers must ensure that `custom_flags` is either zero, or only contains "custom flags"---
 	/// it may not include any other [`Flags`] entries.
 	#[allow(unused)]
-	pub(crate) unsafe fn allocate<'gc, T: slot::GcSlotable<'gc>>(
+	pub(crate) unsafe fn allocate<'gc, T: slot::GcSlotable<'gc> + AsValueInner>(
 		&'gc self,
 		custom_flags: Flags,
 	) -> slot::SlotBuilder<'gc, T> {
-		unsafe { slot::SlotBuilder::new(self.next_open_inner().cast(), custom_flags) }
+		unsafe { slot::SlotBuilder::new(self, self.next_open_inner().cast(), custom_flags) }
 	}
 
 	/// Allocate another [`ValueInner`], possibly triggering a GC cycle if needed.

@@ -2,7 +2,7 @@
 // behind a mutable reference and a normal reference.
 use std::marker::PhantomData;
 use std::mem::{align_of, size_of, MaybeUninit};
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::Ordering;
 
 use crate::gc::{Allocated, AtomicFlags, Flags, Markable};
 use crate::value::{KnString, List};
@@ -29,14 +29,14 @@ pub(crate) struct GcSlot {
 
 	/// The flags associated with this [`GcSlot`].
 	///
-	/// This is actually an [`Flag`] type, but since `Atomic<...>` isn't stable, it's `AtomicU8` now.
+	/// This is actually an [`Flag`] type, but since `Atomic<...>` isn't stable, it's `AtomicFlags` now.
 	///
 	/// An all-zero `flags` indicates that the GC slot is unused; implementations must ensure that
 	/// when manipulating `flags` they don't accidentally set it to 0.
 	flags: AtomicFlags,
 
 	/// All the remaining data associated with the slot
-	data: [MaybeUninit<u8>; Self::SLOT_SIZE - size_of::<AtomicU8>()],
+	data: [MaybeUninit<u8>; Self::SLOT_SIZE - size_of::<AtomicFlags>()],
 }
 
 // Ensure size and alignment for `GcSlot` are valid
@@ -45,22 +45,30 @@ sa::assert_eq_align!(GcSlot, Alignment);
 
 pub struct SlotBuilder<'gc, T> {
 	slot: *mut GcSlot,
+	gc: &'gc Gc,
 	_phantom: PhantomData<(&'gc (), T)>,
 }
 
-impl<'gc, T: GcSlotable<'gc>> SlotBuilder<'gc, T> {
-	pub(super) unsafe fn new(slot: *mut GcSlot, custom_flags: Flags) -> Self {
+impl<'gc, T: GcSlotable<'gc> + super::AsValueInner> SlotBuilder<'gc, T> {
+	pub(super) unsafe fn new(gc: &'gc Gc, slot: *mut GcSlot, custom_flags: Flags) -> Self {
 		debug_assert!(!custom_flags.contains(Flags::NON_CUSTOM_MASK));
 
 		unsafe {
 			(&*GcSlot::flags(slot)).store(T::TYPE_FLAGS | custom_flags, Ordering::SeqCst);
 		}
 
-		Self { slot, _phantom: PhantomData }
+		Self { gc, slot, _phantom: PhantomData }
 	}
 
-	pub unsafe fn finish(self) -> T {
-		todo!()
+	/// Fetches the slot.
+	pub fn slot(&self) -> *mut GcSlot {
+		self.slot
+	}
+
+	pub unsafe fn finish(self) -> super::GcRoot<'gc, T> {
+		// TODO: this fetch remove should be a part of GcRoot when its done
+		let _ = unsafe { &*GcSlot::flags(self.slot) }.fetch_remove(Flags::GC_INIT, Ordering::SeqCst);
+		super::GcRoot(unsafe { T::from_raw(self.slot) }, Some(self.gc))
 	}
 }
 
@@ -175,8 +183,8 @@ impl GcSlot {
 	}
 
 	pub(super) unsafe fn deallocate(&self) {
-		// If it's static, then don't deallocat eit.
-		if self.flags_old().contains(Flags::GC_STATIC) {
+		// If it's static, then don't deallocate it.
+		if self.flags.load(Ordering::SeqCst).contains(Flags::GC_STATIC) {
 			return;
 		}
 
