@@ -712,6 +712,7 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 	unsafe fn jump_to_relative(&mut self, offset: isize) {
 		let value = self.current_index.checked_add_signed(offset - 1);
 		debug_assert!(value.is_some(), "offset out of bounds?");
+		#[cfg(debug_assertions)]
 		debug_assert!(value.unwrap() <= self.program.code_len(), "offset out of bounds?");
 
 		// SAFETY: caller guarantees its a valid place to jump
