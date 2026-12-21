@@ -425,7 +425,7 @@ impl<'gc> KnString<'gc> {
 	) -> crate::Result<GcRoot<'gc, Self>> {
 		// TODO: optimize this
 		let mut s = String::new();
-		s.push_str(self.get(..=start).expect("oops?").as_str());
+		s.push_str(self.get(..start).expect("oops?").as_str());
 		s.push_str(repl.as_str());
 		s.push_str(self.get(start + len..).expect("oops?").as_str());
 
