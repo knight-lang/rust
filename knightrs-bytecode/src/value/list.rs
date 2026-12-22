@@ -574,6 +574,11 @@ impl<'gc> ToKnString<'gc> for List<'gc> {
 	/// Joins the string with a newline
 	#[inline]
 	fn to_knstring(&self, env: &mut Environment<'gc>) -> crate::Result<GcRoot<'gc, KnString<'gc>>> {
+		#[cfg(feature = "older_knight_versions")]
+		if env.opts().version == crate::options::Version::V3_2_0 {
+			return self.join(KnStr::new_unvalidated(" "), env);
+		}
+
 		self.join(KnStr::new_unvalidated("\n"), env)
 	}
 }

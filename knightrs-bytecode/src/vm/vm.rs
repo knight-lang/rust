@@ -522,17 +522,10 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 					let version = self.env.opts().version;
 					let mut output = self.env.output();
 
-					if cfg_select! {
-						feature = "older_knight_versions" => version == crate::options::Version::V4_0_0a,
-						_ => false
-					} {
-						write!(output, "{strref}")
+					if let Some(stripped) = strref.strip_suffix('\\') {
+						write!(output, "{stripped}")
 					} else {
-						if let Some(stripped) = strref.strip_suffix('\\') {
-							write!(output, "{stripped}")
-						} else {
-							writeln!(output, "{strref}")
-						}
+						writeln!(output, "{strref}")
 					}
 					.map_err(|err| Error::IoError { func: "OUTPUT", err })?;
 					let _ = output.flush(); // explicitly ignore errors with flushing
@@ -540,7 +533,7 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 					// SAFETY: `Output` is guaranteed to be given an argument. We've also already
 					// read from it.
 					if cfg_select! {
-						feature = "older_knight_versions" => version == crate::options::Version::V4_0_0a,
+						feature = "older_knight_versions" => version == crate::options::Version::V3_2_0,
 						_ => false
 					} {
 						unsafe {

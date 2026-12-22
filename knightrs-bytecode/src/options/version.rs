@@ -2,9 +2,9 @@
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)] // todo: ords?
 #[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
 pub enum Version {
-	#[cfg_attr(feature = "clap", value(name = "4.0.0a"))]
+	#[cfg_attr(feature = "clap", value(name = "3.2.0"))]
 	#[default]
-	V4_0_0a,
+	V3_2_0,
 
 	#[cfg_attr(feature = "clap", value(name = "3.1.0"))]
 	V3_1_0,
