@@ -100,6 +100,10 @@ pub enum ParseErrorKind {
 	#[cfg(feature = "extensions")]
 	#[error("Character {0} is not a hex character")]
 	NotAHexChar(char),
+
+	#[cfg(feature = "extensions")]
+	#[error("Function {0:?} is not a prefix of {1:?}")]
+	NotAFunctionPrefix(String, &'static str),
 }
 
 impl ParseErrorKind {

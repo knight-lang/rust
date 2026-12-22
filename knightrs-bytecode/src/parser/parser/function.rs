@@ -156,10 +156,34 @@ fn parse_block<'src, 'path>(
 	Ok(())
 }
 
+#[cfg(feature = "compliance")]
+fn check_full_name(name_first_char: char, rest: &str) -> Result<(), ParseErrorKind> {
+	const NAMES: &[&str] = &[
+		"ASCII", "BLOCK", "CALL", "DUMP", "FALSE", "GET", "IF", "LENGTH", "NULL", "OUTPUT", "PROMPT",
+		"QUIT", "RANDOM", "SET", "TRUE", "WHILE",
+	];
+
+	for name in NAMES {
+		let mut chars = name.chars();
+		if chars.next().unwrap() != name_first_char {
+			continue;
+		}
+		return if chars.as_str().starts_with(rest) {
+			Ok(())
+		} else {
+			Err(ParseErrorKind::NotAFunctionPrefix(format!("{name_first_char}{rest}"), name))
+		};
+	}
+
+	Ok(())
+}
+
 impl Function {
 	pub fn parse<'path>(parser: &mut Parser<'_, '_, 'path, '_>) -> Result<bool, ParseError<'path>> {
 		// this should be reowrked ot allow for registering arbitrary functions, as it doesn't
 		// support `X`s
+
+		let span = parser.location();
 
 		let (fn_name, full_name) = if let Some(fn_name) = parser.advance_if(char::is_uppercase) {
 			(fn_name, parser.strip_keyword_function().unwrap_or_default())
@@ -169,10 +193,13 @@ impl Function {
 			return Ok(false);
 		};
 
-		#[cfg(not(feature = "extensions"))]
+		#[cfg(not(any(feature = "extensions", feature = "compliance")))]
 		let _ = full_name;
 
-		let span = parser.location();
+		#[cfg(feature = "compliance")]
+		if !full_name.is_empty() && parser.opts().compliance.exact_function_names {
+			check_full_name(fn_name, full_name).map_err(|err| err.error(span))?;
+		}
 
 		// Handle opcodes without anything special
 		if let Some(simple_opcode) = simple_opcode_for(fn_name) {

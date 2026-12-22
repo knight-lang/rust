@@ -512,27 +512,48 @@ impl<'prog, 'src, 'path, 'env, 'gc> Vm<'prog, 'src, 'path, 'env, 'gc> {
 
 				Opcode::Output => {
 					use std::io::Write;
-					let kstring = unsafe { arg![0] }.to_knstring(self.env)?;
+					let value = unsafe { arg![0] };
+					let kstring = value.to_knstring(self.env)?;
 					let strref = kstring.as_str();
 
 					dprint!("OUTPUT {strref:?}");
 
+					#[cfg(feature = "older_knight_versions")]
+					let version = self.env.opts().version;
 					let mut output = self.env.output();
 
-					if let Some(stripped) = strref.strip_suffix('\\') {
-						write!(output, "{stripped}")
+					if cfg_select! {
+						feature = "older_knight_versions" => version == crate::options::Version::V4_0_0a,
+						_ => false
+					} {
+						write!(output, "{strref}")
 					} else {
-						writeln!(output, "{strref}")
+						if let Some(stripped) = strref.strip_suffix('\\') {
+							write!(output, "{stripped}")
+						} else {
+							writeln!(output, "{strref}")
+						}
 					}
 					.map_err(|err| Error::IoError { func: "OUTPUT", err })?;
 					let _ = output.flush(); // explicitly ignore errors with flushing
 
 					// SAFETY: `Output` is guaranteed to be given an argument. We've also already
 					// read from it.
-					unsafe {
-						push_no_resize!(Value::NULL);
+					if cfg_select! {
+						feature = "older_knight_versions" => version == crate::options::Version::V4_0_0a,
+						_ => false
+					} {
+						unsafe {
+							// todo: change the opcode when in newer knight version
+							push_no_resize!(value);
+						}
+					} else {
+						unsafe {
+							push_no_resize!(Value::NULL);
+						}
 					}
 				}
+
 				Opcode::Length => {
 					let arg = unsafe { arg![0] };
 					dprint!("LENGTH {arg:?}");

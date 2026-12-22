@@ -97,6 +97,10 @@ pub enum Feature {
 	#[cfg(feature = "compliance")]
 	StrictConversions,
 
+	/// Require EXACT function names or prefixes thereof (eg `R`, `RA`, `RAN`, ... `RANDOM`.)
+	#[cfg(feature = "compliance")]
+	ExactFunctionNames,
+
 	/***********************************************************************************************
 	 *                                         Extensions                                          *
 	 ***********************************************************************************************/
@@ -273,6 +277,7 @@ impl Feature {
 				Self::LimitRandomRange.set(opts, enabled);
 				Self::CheckQuitStatusCode.set(opts, enabled);
 				Self::StrictConversions.set(opts, enabled);
+				Self::ExactFunctionNames.set(opts, enabled);
 
 				#[cfg(feature = "check-parens")]
 				Self::CheckParens.set(opts, enabled);
@@ -322,6 +327,9 @@ impl Feature {
 
 			#[cfg(feature = "compliance")]
 			Self::StrictConversions => opts.compliance.strict_conversions = enabled,
+
+			#[cfg(feature = "compliance")]
+			Self::ExactFunctionNames => opts.compliance.exact_function_names = enabled,
 
 			/*****************************************************************************************
 			 *                                      Extensions                                       *

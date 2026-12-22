@@ -154,6 +154,10 @@ pub struct Compliance {
 	///
 	/// Currently not implemented.
 	pub disable_all_extensions: bool,
+
+	/// Ensure function names are EXACTLY one of the predefined function names or a strict prefix
+	/// thereof.
+	pub exact_function_names: bool,
 }
 
 #[cfg(feature = "extensions")]

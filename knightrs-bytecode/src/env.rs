@@ -45,19 +45,24 @@ impl<'gc> Environment<'gc> {
 			return Ok(None);
 		}
 
-		if line.ends_with('\n') {
-			line.pop();
-		}
-
 		if cfg_select! {
-			feature = "older_knight_versions" => self.opts.version == crate::options::Version::V2_0_1,
-			_ => false
+			feature = "older_knight_versions" => self.opts.version < crate::options::Version::V4_0_0a,
+			_ => true
 		} {
-			while line.ends_with('\r') {
+			if line.ends_with('\n') {
 				line.pop();
 			}
-		} else if line.ends_with('\r') {
-			line.pop();
+
+			if cfg_select! {
+				feature = "older_knight_versions" => self.opts.version == crate::options::Version::V2_0_1,
+				_ => false
+			} {
+				while line.ends_with('\r') {
+					line.pop();
+				}
+			} else if line.ends_with('\r') {
+				line.pop();
+			}
 		}
 
 		Ok(Some(KnString::new(line, self.opts(), self.gc())?))
