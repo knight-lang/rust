@@ -1,6 +1,6 @@
 use super::{ParseErrorKind, Parseable};
 use crate::container::RcOrRef;
-use crate::options::Options;
+use crate::options::{Options, Version};
 use crate::parser::{ParseError, Parser};
 use crate::span::Span;
 use crate::strings::KnStr;
@@ -69,14 +69,19 @@ impl<'src, 'path> Parseable<'src, 'path, '_> for VariableName<'src> {
 	fn parse(
 		parser: &mut Parser<'_, 'src, 'path, '_>,
 	) -> Result<Option<Self::Output>, ParseError<'path>> {
-		if !parser.peek().is_some_and(|c| c.is_lowercase() || c == '_') {
+		let version = parser.opts().version;
+
+		if !parser.peek().is_some_and(|c| c.is_lowercase() || (version < Version::V3_2_0 && c == '_'))
+		{
 			return Ok(None);
 		}
 
 		let start = parser.location();
 
 		let name = parser
-			.take_while(|c| c.is_lowercase() || c.is_ascii_digit() || c == '_')
+			.take_while(|c| {
+				c.is_lowercase() || c.is_ascii_digit() || (version < Version::V3_2_0 && c == '_')
+			})
 			.expect("at least one element should exist, as we checked for lower || '_' earlier");
 
 		Self::new(KnStr::new_unvalidated(name), parser.opts())

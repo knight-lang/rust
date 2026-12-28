@@ -87,8 +87,8 @@ check-variables = [] # Compile in checks to see if variables are null or not.
 # for these parens can be compiled out, as no valid Knight programs will ever run into this.
 check-parens = []
 
-# Add support for older Knight versions. Right now, it's just Knight 2.0.1
-older_knight_versions = []
+# Add support for older Knight versions.
+older-knight-versions = []
 
 ## Feature to enable debugging of knightrs-bytecode itself. Not stable.
 yydebug = ["debugger"]

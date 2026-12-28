@@ -1,15 +1,29 @@
 #![allow(clippy::struct_excessive_bools, reason = "the structs here are not state machines")]
 
-#[cfg(feature = "older_knight_versions")]
-mod version;
-#[cfg(feature = "older_knight_versions")]
-pub use self::version::Version;
+/// The Knight version to support
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)] // todo: ords?
+#[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
+pub enum Version {
+	#[cfg(feature = "older-knight-versions")]
+	#[cfg_attr(feature = "clap", value(name = "2.0.1"))]
+	V2_0_1,
+
+	#[cfg(feature = "older-knight-versions")]
+	#[cfg_attr(feature = "clap", value(name = "3.1.0"))]
+	V3_1_0,
+
+	#[cfg_attr(feature = "clap", value(name = "3.2.0"))]
+	#[default]
+	V3_2_0,
+}
 
 use crate::strings::Encoding;
 
 #[derive(Debug, Default, Clone)]
 pub struct Options {
 	pub encoding: Encoding,
+
+	pub version: Version,
 
 	#[cfg(feature = "compliance")]
 	pub compliance: Compliance,
@@ -28,9 +42,6 @@ pub struct Options {
 
 	#[cfg(feature = "check-parens")]
 	pub check_parens: bool, // TODO: also make this strict compliance
-
-	#[cfg(feature = "older_knight_versions")]
-	pub version: Version,
 
 	#[cfg(feature = "stacktrace")]
 	pub stacktrace: bool,
