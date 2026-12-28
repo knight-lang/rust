@@ -459,7 +459,7 @@ impl<'gc> ToList<'gc> for Integer {
 	/// Returns a list of digits
 	fn to_list(&self, env: &mut Environment<'gc>) -> crate::Result<GcRoot<'gc, List<'gc>>> {
 		let knight_2_0_1 = cfg_select! {
-			feature = "older_knight_versions" => env.opts().version == crate::options::Version::V2_0_1,
+			feature = "older-knight-versions" => env.opts().version == crate::options::Version::V2_0_1,
 			_ => false
 		};
 

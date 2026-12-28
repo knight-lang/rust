@@ -15,7 +15,7 @@ const VERSION_STRING: &str = concat!(
 	cfg_select! { feature = "extensions" => " extensions", _ => "" },
 	cfg_select! { feature = "compliance" => " compliance", _ => "" },
 	cfg_select! { feature = "debugger"   => " debugger", _ => "" },
-	cfg_select! { feature = "older_knight_versions" => " older_knight_versions", _ => "" },
+	cfg_select! { feature = "older-knight-versions" => " older-knight-versions", _ => "" },
 );
 
 #[derive(Parser, Debug)]
@@ -51,7 +51,7 @@ struct Cli {
 	 ***************************************************************************/
 	/// The version of Knight to emulate
 	#[arg(long, value_enum, default_value_t)]
-	#[cfg(feature = "older_knight_versions")]
+	#[cfg(feature = "older-knight-versions")]
 	knight_version: knightrs_bytecode::options::Version,
 
 	/// The encoding to use
